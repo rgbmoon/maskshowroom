@@ -1,0 +1,28 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  /* Жесты на сцене достаются ей, а не прокрутке и зуму страницы */
+  touch-action: none;
+}
+
+#app {
+  position: relative;
+  z-index: 1;
+  padding: 16px;
+  /* Пустые места интерфейса пропускают жесты к сцене */
+  pointer-events: none;
+}
+
+#app :where(a, button, input, select, textarea, label, summary) {
+  pointer-events: auto;
+}

@@ -1,0 +1,38 @@
+{
+	admin off
+	# HTTPS здесь не нужен: его даёт то, что стоит перед контейнером
+	auto_https off
+
+	# В логах не должно быть адресов посетителей и заголовков запросов
+	log {
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			wrap json
+		}
+	}
+}
+
+:8080 {
+	encode zstd gzip
+	root * /srv
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	# Имена файлов в assets содержат хэш. Отсутствующий файл — это 404, а не index.html
+	handle /assets/* {
+		@present file
+		header @present Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
