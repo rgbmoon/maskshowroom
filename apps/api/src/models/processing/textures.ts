@@ -1,0 +1,107 @@
+import { TextureChannel } from '@gltf-transform/core'
+import type { Document, Texture } from '@gltf-transform/core'
+import { EXTTextureWebP } from '@gltf-transform/extensions'
+import { listTextureChannels, listTextureSlots } from '@gltf-transform/functions'
+import sharp from 'sharp'
+import type { Sharp, SharpOptions } from 'sharp'
+
+import {
+  COLOR_SAMPLE_SIDE,
+  COLOR_TEXTURE_QUALITY,
+  DATA_TEXTURE_QUALITY,
+  IMAGE_MAX_PIXELS,
+  IMAGES_MAX_PIXELS,
+  TEXTURE_CONCURRENCY,
+  TEXTURE_MAX_SIDE,
+} from './constants'
+import { corrupted, unsupported } from './utils'
+
+/** glTF велит не учитывать цветовой профиль картинки. Ориентацию из EXIF sharp без просьбы не применяет. */
+const DECODE_OPTIONS: SharpOptions = { ignoreIcc: true, failOn: 'error', limitInputPixels: IMAGE_MAX_PIXELS }
+
+const COLOR_SLOT = /color|emissive/i
+
+/** Проверяет размеры всех текстур по заголовкам, до распаковки. */
+export const checkTextures = async (document: Document): Promise<void> => {
+  let total = 0
+
+  for (const texture of document.getRoot().listTextures()) {
+    const { width, height } = await sharp(imageOf(texture), { ...DECODE_OPTIONS, limitInputPixels: false }).metadata()
+    const pixels = width * height
+    total += pixels
+
+    if (pixels > IMAGE_MAX_PIXELS) {
+      throw unsupported('The model has a texture that is too large. The limit is 8192 × 8192 pixels')
+    }
+  }
+
+  if (total > IMAGES_MAX_PIXELS) {
+    throw unsupported('The model has too many large textures. Use fewer textures or make them smaller')
+  }
+}
+
+/**
+ * Пережимает текстуры в WebP. Метаданные sharp в результат не переносит: EXIF, XMP, IPTC, ICC и комментарии остаются в
+ * исходнике.
+ */
+export const compressTextures = async (document: Document): Promise<void> => {
+  const textures = document.getRoot().listTextures()
+  // Одна очередь на всех: освободившийся берёт следующую текстуру
+  const queue = textures.values()
+  const work = async (): Promise<void> => {
+    for (const texture of queue) await compressTexture(texture)
+  }
+
+  await Promise.all(Array.from({ length: TEXTURE_CONCURRENCY }, work))
+
+  if (textures.length > 0) document.createExtension(EXTTextureWebP).setRequired(true)
+}
+
+const compressTexture = async (texture: Texture): Promise<void> => {
+  const isColor = listTextureSlots(texture).every((slot) => COLOR_SLOT.test(slot))
+  const usesAlpha = listTextureChannels(texture).includes(TextureChannel.A)
+  const image = await openTexture(texture, usesAlpha)
+
+  const webp = await image
+    .resize({ width: TEXTURE_MAX_SIDE, height: TEXTURE_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+    .webp({
+      // `exact` сохраняет цвет под прозрачными точками: без него по краям выреза видна тёмная кайма
+      exact: usesAlpha,
+      ...(isColor
+        ? { quality: COLOR_TEXTURE_QUALITY, smartSubsample: true }
+        : { quality: DATA_TEXTURE_QUALITY, nearLossless: true }),
+    })
+    .toBuffer()
+
+  texture.setImage(new Uint8Array(webp)).setMimeType('image/webp')
+}
+
+/** Уменьшенная копия текстуры для подсчёта цвета: RGBA, по байту на канал, sRGB. */
+export const readTexturePixels = async (texture: Texture, usesAlpha: boolean): Promise<Uint8Array> => {
+  const image = await openTexture(texture, usesAlpha)
+
+  return image
+    .resize({ width: COLOR_SAMPLE_SIDE, height: COLOR_SAMPLE_SIDE, fit: 'inside', withoutEnlargement: true })
+    .toColourspace('srgb')
+    .ensureAlpha()
+    .raw()
+    .toBuffer()
+}
+
+/**
+ * Открывает текстуру и отбрасывает альфу, которую материал не использует. Отдельным проходом: при уменьшении sharp
+ * умножает цвет на альфу, и непрозрачная маска почернела бы там, где в файле альфа равна нулю.
+ */
+const openTexture = async (texture: Texture, usesAlpha: boolean): Promise<Sharp> => {
+  const image = sharp(imageOf(texture), DECODE_OPTIONS)
+  if (usesAlpha || !(await image.metadata()).hasAlpha) return image
+
+  const { data, info } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+}
+
+const imageOf = (texture: Texture): Uint8Array => {
+  const image = texture.getImage()
+  if (!image) throw corrupted('texture has no image')
+  return image
+}
