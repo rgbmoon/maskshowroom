@@ -10,3 +10,6 @@ export const configureApp = (app: NestExpressApplication): void => {
   app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal'])
   app.useGlobalFilters(new ApiErrorFilter())
 }
+
+/** Публичный адрес миниатюры или вырезки. */
+export const toImageUrl = (sha256: string): string => `/api/previews/${sha256}`

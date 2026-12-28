@@ -16,6 +16,10 @@ export const models = pgTable('models', {
   cutoutSha256: text('cutout_sha256'),
   /** Цвет комнаты вокруг маски, `#rrggbb`. */
   roomColor: text('room_color').notNull(),
+  /**
+   * С какого времени отсчитывается срок без шоурума: загрузка, повторная загрузка или потеря шоурума. По нему уборка
+   * находит брошенные модели.
+   */
   createdAt: createdAt(),
 })
 

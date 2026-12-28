@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '#src/domain-error'
 import { MODEL_LINKS } from '#src/models/constants'
 import type { ModelLinks } from '#src/models/types'
+import { toImageUrl } from '#src/utils'
 import type {
   AdminShowroom,
   AdminShowroomList,
@@ -82,14 +83,10 @@ export class ShowroomsService {
     return {
       id,
       title,
-      previewUrl: this.toImageUrl(previewSha256),
-      cutoutUrl: this.toImageUrl(cutoutSha256),
+      previewUrl: previewSha256 && toImageUrl(previewSha256),
+      cutoutUrl: cutoutSha256 && toImageUrl(cutoutSha256),
       roomColor,
     }
-  }
-
-  private toImageUrl(sha256: string | null): string | null {
-    return sha256 === null ? null : `/api/previews/${sha256}`
   }
 
   private toAdminSummary(row: ShowroomRow): AdminShowroomSummary {
