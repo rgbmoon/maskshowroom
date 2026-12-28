@@ -1,3 +1,5 @@
+import type { MaskFit } from '#src/models'
+
 /** Длина названия шоурума после обрезки пробелов. */
 export const TITLE_MAX_LENGTH = 120
 
@@ -13,3 +15,14 @@ export const PREVIEW_CONTENT_TYPE = 'image/jpeg'
 export const PREVIEW_MAX_SIDE = 512
 
 export const PREVIEW_MAX_BYTES = 300 * 1024
+
+/** Вырезка — маска на прозрачном фоне для ряда масок. PNG: в JPEG прозрачности нет. */
+export const CUTOUT_CONTENT_TYPE = 'image/png'
+
+export const CUTOUT_MAX_SIDE = 256
+
+/** С запасом вмещает любую картинку 256 × 256 с прозрачностью, даже несжатую. */
+export const CUTOUT_MAX_BYTES = 300 * 1024
+
+/** Посадка без поправок. */
+export const DEFAULT_MASK_FIT: MaskFit = { scale: 1, offset: [0, 0, 0], rotation: [0, 0, 0] }

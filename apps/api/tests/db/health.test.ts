@@ -23,6 +23,7 @@ describe('GET /api/health', () => {
       port: 0,
       sessionSecret: 'change-me-'.repeat(4),
       cookieSecure: false,
+      storageDir: '/nonexistent',
     }
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(APP_CONFIG)

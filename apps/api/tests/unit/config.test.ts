@@ -4,6 +4,9 @@ import { parseConfig } from '#src/config/utils'
 
 const DATABASE_URL = 'postgres://user:change-me@db:5432/app'
 const SESSION_SECRET = 'change-me-'.repeat(4)
+const STORAGE_DIR = '/data'
+/** Окружение без необязательных переменных. */
+const ENV = { DATABASE_URL, SESSION_SECRET, STORAGE_DIR }
 
 const messageOf = (env: Record<string, string | undefined>): string => {
   try {
@@ -17,16 +20,17 @@ const messageOf = (env: Record<string, string | undefined>): string => {
 
 describe('parseConfig', () => {
   it('без необязательных переменных берёт безопасные значения', () => {
-    expect(parseConfig({ DATABASE_URL, SESSION_SECRET })).toEqual({
+    expect(parseConfig(ENV)).toEqual({
       databaseUrl: DATABASE_URL,
       port: 3000,
       sessionSecret: SESSION_SECRET,
       cookieSecure: true,
+      storageDir: STORAGE_DIR,
     })
   })
 
   it('читает порт числом', () => {
-    expect(parseConfig({ DATABASE_URL, SESSION_SECRET, PORT: '4000' }).port).toBe(4000)
+    expect(parseConfig({ ...ENV, PORT: '4000' }).port).toBe(4000)
   })
 
   it('называет все неверные переменные сразу', () => {
@@ -37,11 +41,15 @@ describe('parseConfig', () => {
   })
 
   it.each(['', 'short'])('отклоняет слабый секрет сессии: %j', (secret) => {
-    expect(messageOf({ DATABASE_URL, SESSION_SECRET: secret })).toContain('SESSION_SECRET')
+    expect(messageOf({ ...ENV, SESSION_SECRET: secret })).toContain('SESSION_SECRET')
   })
 
   it('не принимает опечатку за выключенный Secure', () => {
-    expect(messageOf({ DATABASE_URL, SESSION_SECRET, COOKIE_SECURE: 'no' })).toContain('COOKIE_SECURE')
+    expect(messageOf({ ...ENV, COOKIE_SECURE: 'no' })).toContain('COOKIE_SECURE')
+  })
+
+  it.each([undefined, '', 'data'])('каталог файлов — только полный путь: %j', (dir) => {
+    expect(messageOf({ ...ENV, STORAGE_DIR: dir })).toContain('STORAGE_DIR')
   })
 
   it('не печатает значения', () => {

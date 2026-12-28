@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { models, showrooms } from '#src/db/schema'
+import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
 import { apiErrorSchema } from '@maskshowroom/contracts/errors'
 import {
   adminShowroomListSchema,
@@ -15,6 +16,8 @@ import type { TestApp } from './test-app'
 
 const UNKNOWN_ID = '33333333-3333-4333-8333-333333333333'
 const PREVIEW_SHA256 = 'f'.repeat(64)
+const CUTOUT_SHA256 = 'e'.repeat(64)
+const FIT = { scale: 1.2, offset: [0, 35, -4.5], rotation: [0, 180, 0] }
 const LONG_AGO = new Date('2020-01-01T00:00:00.000Z')
 
 describe('шоурумы', () => {
@@ -42,7 +45,13 @@ describe('шоурумы', () => {
     const rows = await api.database.db
       .insert(models)
       .values([
-        { sha256: 'a'.repeat(64), sizeBytes: 10, roomColor: '#d27c4a', previewSha256: PREVIEW_SHA256 },
+        {
+          sha256: 'a'.repeat(64),
+          sizeBytes: 10,
+          roomColor: '#d27c4a',
+          previewSha256: PREVIEW_SHA256,
+          cutoutSha256: CUTOUT_SHA256,
+        },
         { sha256: 'b'.repeat(64), sizeBytes: 20, roomColor: '#b0aea6' },
       ])
       .returning({ id: models.id })
@@ -66,13 +75,14 @@ describe('шоурумы', () => {
       id: created.id,
       title: 'Mask',
       previewUrl: `/api/previews/${PREVIEW_SHA256}`,
+      cutoutUrl: `/api/previews/${CUTOUT_SHA256}`,
       roomColor: '#d27c4a',
     }
 
-    expect(created).toMatchObject({ ...summary, modelId, model: { sizeBytes: 10 } })
+    expect(created).toMatchObject({ ...summary, modelId, model: { sizeBytes: 10 }, fit: DEFAULT_MASK_FIT })
     expect(created.model.url).toContain('a'.repeat(64))
 
-    const { model, ...adminSummary } = created
+    const { model, fit, ...adminSummary } = created
 
     expect(adminShowroomSchema.parse(await (await admin(`/${created.id}`)).json())).toEqual(created)
     expect(adminShowroomListSchema.parse(await (await admin()).json())).toEqual({ items: [adminSummary] })
@@ -82,7 +92,7 @@ describe('шоурумы', () => {
 
     // Ответ сравнивается целиком: ссылка на модель в список попасть не должна
     expect(await list.json()).toEqual({ items: [summary] })
-    expect(await one.json()).toEqual({ ...summary, model })
+    expect(await one.json()).toEqual({ ...summary, model, fit })
     expect(list.headers.get('cache-control')).toBe('no-cache')
     expect(one.headers.get('cache-control')).toBe('private, no-store')
   })
@@ -122,6 +132,18 @@ describe('шоурумы', () => {
       roomColor: '#b0aea6',
       model: { sizeBytes: 20 },
     })
+  })
+
+  it('поправки посадки сохраняются, доходят до посетителя и не сбрасываются чужой правкой', async () => {
+    const response = await admin('', { method: 'POST', body: { title: 'Mask', modelId, fit: FIT } })
+    const { id, fit } = adminShowroomSchema.parse(await response.json())
+
+    expect(fit).toEqual(FIT)
+    await admin(`/${id}`, { method: 'PATCH', body: { title: 'Renamed' } })
+    expect(showroomSchema.parse(await (await api.request(`/api/showrooms/${id}`)).json()).fit).toEqual(FIT)
+
+    await admin(`/${id}`, { method: 'PATCH', body: { fit: DEFAULT_MASK_FIT } })
+    expect(showroomSchema.parse(await (await api.request(`/api/showrooms/${id}`)).json()).fit).toEqual(DEFAULT_MASK_FIT)
   })
 
   it('удаление убирает шоурум и оставляет модель', async () => {

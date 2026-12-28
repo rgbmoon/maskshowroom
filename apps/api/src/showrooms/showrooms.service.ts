@@ -37,7 +37,7 @@ export class ShowroomsService {
   async get(id: string): Promise<Showroom> {
     const row = await this.find(id)
 
-    return { ...this.toSummary(row), model: this.links.create(row) }
+    return { ...this.toSummary(row), model: this.links.create(row), fit: row.fit }
   }
 
   async listForAdmin(): Promise<AdminShowroomList> {
@@ -49,7 +49,7 @@ export class ShowroomsService {
   async getForAdmin(id: string): Promise<AdminShowroom> {
     const row = await this.find(id)
 
-    return { ...this.toAdminSummary(row), model: this.links.create(row) }
+    return { ...this.toAdminSummary(row), model: this.links.create(row), fit: row.fit }
   }
 
   async create(request: CreateShowroomRequest): Promise<AdminShowroom> {
@@ -78,8 +78,18 @@ export class ShowroomsService {
     return new DomainError('not_found', 'Showroom not found')
   }
 
-  private toSummary({ id, title, previewSha256, roomColor }: ShowroomRow): ShowroomSummary {
-    return { id, title, previewUrl: previewSha256 === null ? null : `/api/previews/${previewSha256}`, roomColor }
+  private toSummary({ id, title, previewSha256, cutoutSha256, roomColor }: ShowroomRow): ShowroomSummary {
+    return {
+      id,
+      title,
+      previewUrl: this.toImageUrl(previewSha256),
+      cutoutUrl: this.toImageUrl(cutoutSha256),
+      roomColor,
+    }
+  }
+
+  private toImageUrl(sha256: string | null): string | null {
+    return sha256 === null ? null : `/api/previews/${sha256}`
   }
 
   private toAdminSummary(row: ShowroomRow): AdminShowroomSummary {

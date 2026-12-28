@@ -1,4 +1,7 @@
-import { index, integer, json, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
+import { index, integer, json, jsonb, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
+
+import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
+import type { MaskFit } from '@maskshowroom/contracts/models'
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 
@@ -7,7 +10,10 @@ export const models = pgTable('models', {
   id: uuid('id').primaryKey().defaultRandom(),
   sha256: text('sha256').notNull().unique(),
   sizeBytes: integer('size_bytes').notNull(),
+  /** Снимок сцены для каталога, JPEG. */
   previewSha256: text('preview_sha256'),
+  /** Маска на прозрачном фоне для ряда масок, PNG. */
+  cutoutSha256: text('cutout_sha256'),
   /** Цвет комнаты вокруг маски, `#rrggbb`. */
   roomColor: text('room_color').notNull(),
   createdAt: createdAt(),
@@ -21,6 +27,8 @@ export const showrooms = pgTable(
     modelId: uuid('model_id')
       .notNull()
       .references(() => models.id, { onDelete: 'restrict' }),
+    /** Поправки к автоматической посадке маски. */
+    fit: jsonb('fit').$type<MaskFit>().notNull().default(DEFAULT_MASK_FIT),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

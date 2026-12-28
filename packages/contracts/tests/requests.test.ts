@@ -36,6 +36,26 @@ describe('изменение шоурума', () => {
   })
 })
 
+describe('поправки посадки', () => {
+  const fit = { scale: 1.2, offset: [0, 35, -4.5], rotation: [0, 180, 0] }
+
+  it('изменение без поправок их не подставляет: иначе правка названия сбросила бы посадку', () => {
+    expect(updateShowroomRequestSchema.parse({ title: 'Mask' })).not.toHaveProperty('fit')
+    expect(updateShowroomRequestSchema.parse({ fit })).toEqual({ fit })
+  })
+
+  it.each([
+    ['нулевой масштаб', { ...fit, scale: 0 }],
+    ['масштаб не число', { ...fit, scale: null }],
+    ['сдвиг за пределами', { ...fit, offset: [0, 201, 0] }],
+    ['две оси вместо трёх', { ...fit, rotation: [0, 0] }],
+    ['часть полей', { scale: 1 }],
+    ['чужое поле', { ...fit, unit: 'cm' }],
+  ])('отклоняет: %s', (_name, value) => {
+    expect(updateShowroomRequestSchema.safeParse({ fit: value }).success).toBe(false)
+  })
+})
+
 describe('вход', () => {
   it('не меняет пароль', () => {
     expect(loginRequestSchema.parse({ login: ' admin ', password: ' change-me ' })).toEqual({

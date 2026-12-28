@@ -13,6 +13,8 @@ const appSchema = databaseSchema.extend({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   SESSION_SECRET: z.string().min(32),
   COOKIE_SECURE: z.stringbool({ truthy: ['true'], falsy: ['false'] }).default(true),
+  // Относительный путь зависел бы от каталога запуска
+  STORAGE_DIR: z.string().startsWith('/'),
 })
 
 /** Проверяет окружение. Ошибка называет переменные, но не значения: в них бывают пароли. */
@@ -27,9 +29,15 @@ const parseEnv = <T>(schema: ZodType<T>, env: Env): T => {
 }
 
 export const parseConfig = (env: Env): AppConfig => {
-  const { DATABASE_URL, PORT, SESSION_SECRET, COOKIE_SECURE } = parseEnv(appSchema, env)
+  const { DATABASE_URL, PORT, SESSION_SECRET, COOKIE_SECURE, STORAGE_DIR } = parseEnv(appSchema, env)
 
-  return { databaseUrl: DATABASE_URL, port: PORT, sessionSecret: SESSION_SECRET, cookieSecure: COOKIE_SECURE }
+  return {
+    databaseUrl: DATABASE_URL,
+    port: PORT,
+    sessionSecret: SESSION_SECRET,
+    cookieSecure: COOKIE_SECURE,
+    storageDir: STORAGE_DIR,
+  }
 }
 
 /** Читает окружение процесса. */

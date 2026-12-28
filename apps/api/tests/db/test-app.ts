@@ -1,3 +1,8 @@
+import { randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import type { ModuleMetadata } from '@nestjs/common'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Test } from '@nestjs/testing'
@@ -56,6 +61,7 @@ export const createTestApp = async ({
     port: 0,
     sessionSecret: 'change-me-'.repeat(4),
     cookieSecure,
+    storageDir: join(tmpdir(), `maskshowroom-${randomUUID()}`),
   }
   const module = await Test.createTestingModule({ imports: [AppModule], controllers })
     .overrideProvider(APP_CONFIG)
@@ -106,6 +112,7 @@ export const createTestApp = async ({
     },
     close: async () => {
       await app.close()
+      await rm(config.storageDir, { recursive: true, force: true })
       await database.drop()
     },
   }

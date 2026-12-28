@@ -8,12 +8,13 @@ import {
   ADMIN_SHOWROOM_LIST_FIXTURE,
   SHOWROOM_FIXTURE,
   SHOWROOM_LIST_FIXTURE,
+  UPLOADED_CUTOUT_FIXTURE,
   UPLOADED_MODEL_FIXTURE,
   UPLOADED_PREVIEW_FIXTURE,
 } from '#fixtures/showrooms'
 import { sessionUserSchema } from '#src/auth'
 import { apiErrorSchema } from '#src/errors'
-import { modelLinkQuerySchema, uploadedModelSchema, uploadedPreviewSchema } from '#src/models'
+import { modelLinkQuerySchema, uploadedCutoutSchema, uploadedModelSchema, uploadedPreviewSchema } from '#src/models'
 import { adminShowroomListSchema, adminShowroomSchema, showroomListSchema, showroomSchema } from '#src/showrooms'
 
 const CASES: [name: string, schema: ZodType, fixture: unknown][] = [
@@ -23,6 +24,7 @@ const CASES: [name: string, schema: ZodType, fixture: unknown][] = [
   ['маска админа', adminShowroomSchema, ADMIN_SHOWROOM_FIXTURE],
   ['загруженная модель', uploadedModelSchema, UPLOADED_MODEL_FIXTURE],
   ['загруженная миниатюра', uploadedPreviewSchema, UPLOADED_PREVIEW_FIXTURE],
+  ['загруженная вырезка', uploadedCutoutSchema, UPLOADED_CUTOUT_FIXTURE],
   ['администратор', sessionUserSchema, SESSION_USER_FIXTURE],
   ['ошибка 404', apiErrorSchema, NOT_FOUND_FIXTURE],
   ['ошибка 401', apiErrorSchema, UNAUTHORIZED_FIXTURE],

@@ -15,6 +15,13 @@
       "when": 1798481295115,
       "tag": "0001_room_color",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798485794627,
+      "tag": "0002_mask_fit_and_cutout",
+      "breakpoints": true
     }
   ]
 }

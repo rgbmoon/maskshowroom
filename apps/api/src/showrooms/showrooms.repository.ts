@@ -72,7 +72,9 @@ export class ShowroomsRepository {
         sha256: models.sha256,
         sizeBytes: models.sizeBytes,
         previewSha256: models.previewSha256,
+        cutoutSha256: models.cutoutSha256,
         roomColor: models.roomColor,
+        fit: showrooms.fit,
       })
       .from(showrooms)
       .innerJoin(models, eq(models.id, showrooms.modelId))

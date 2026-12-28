@@ -47,6 +47,9 @@ services:
       PORT: 3000
       # Пустой секрет API не принимает: на сервере он задаётся в .env, локально — в compose.override.yaml
       SESSION_SECRET: ${SESSION_SECRET:-}
+      STORAGE_DIR: /data
+    volumes:
+      - model-files:/data
     depends_on:
       db:
         condition: service_healthy
@@ -111,3 +114,5 @@ services:
 
 volumes:
   db-data:
+  # Модели и миниатюры: в git и в образ они не попадают
+  model-files:

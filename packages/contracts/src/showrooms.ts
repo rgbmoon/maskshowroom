@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { TITLE_MAX_LENGTH } from '#src/constants'
 import { idSchema, printableSchema } from '#src/ids'
-import { modelLinkSchema, roomColorSchema } from '#src/models'
+import { maskFitSchema, modelLinkSchema, roomColorSchema } from '#src/models'
 
 const titleSchema = printableSchema.trim().min(1).max(TITLE_MAX_LENGTH)
 
@@ -12,6 +12,8 @@ export const showroomSummarySchema = z.object({
   title: z.string(),
   /** `null`, пока миниатюру не сняли. */
   previewUrl: z.string().nullable(),
+  /** Маска на прозрачном фоне для ряда масок. `null`, пока её не сняли. */
+  cutoutUrl: z.string().nullable(),
   /** Плитка каталога красится сразу, не дожидаясь миниатюры и модели. */
   roomColor: roomColorSchema,
 })
@@ -23,7 +25,7 @@ export const showroomListSchema = z.object({ items: z.array(showroomSummarySchem
 export type ShowroomList = z.infer<typeof showroomListSchema>
 
 /** Ответ `GET /api/showrooms/:id`. */
-export const showroomSchema = showroomSummarySchema.extend({ model: modelLinkSchema })
+export const showroomSchema = showroomSummarySchema.extend({ model: modelLinkSchema, fit: maskFitSchema })
 export type Showroom = z.infer<typeof showroomSchema>
 
 /** Запись в списке админ-панели. */
@@ -40,12 +42,14 @@ export const adminShowroomListSchema = z.object({ items: z.array(adminShowroomSu
 export type AdminShowroomList = z.infer<typeof adminShowroomListSchema>
 
 /** Ответ `GET`, `PATCH /api/admin/showrooms/:id` и `POST /api/admin/showrooms`. */
-export const adminShowroomSchema = adminShowroomSummarySchema.extend({ model: modelLinkSchema })
+export const adminShowroomSchema = adminShowroomSummarySchema.extend({ model: modelLinkSchema, fit: maskFitSchema })
 export type AdminShowroom = z.infer<typeof adminShowroomSchema>
 
 export const createShowroomRequestSchema = z.strictObject({
   title: titleSchema,
   modelId: idSchema,
+  /** Без поля новая запись получает посадку без поправок, а изменяемая сохраняет прежнюю. */
+  fit: maskFitSchema.optional(),
 })
 
 export type CreateShowroomRequest = z.infer<typeof createShowroomRequestSchema>

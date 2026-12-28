@@ -29,6 +29,8 @@ FROM manifests AS runtime
 ENV NODE_ENV=production
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev -w @maskshowroom/api --no-audit --no-fund
 COPY --from=build /app/apps/api/dist apps/api/dist
+# Новый том берёт владельца отсюда: иначе он принадлежал бы root, и API не смог бы писать файлы
+RUN install -d -o node -g node /data
 WORKDIR /app/apps/api
 USER node
 CMD ["node", "dist/main.js"]
