@@ -15,4 +15,8 @@ export interface ModelStorage {
   open: (sha256: string) => Promise<StoredFile | null>
   /** Удаляет файл. Отсутствие файла — не ошибка. */
   remove: (sha256: string) => Promise<void>
+  /** Хэши файлов, записанных раньше `date`. Повторное сохранение обновляет время файла. */
+  listOlderThan: (date: Date) => Promise<string[]>
+  /** Удаляет остатки оборванных записей, начатых раньше `date`. */
+  removeTemporary: (date: Date) => Promise<void>
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
@@ -110,5 +110,49 @@ describe('DiskStorage', () => {
     await expect(storage.save(CONTENT)).rejects.toThrow()
 
     expect(await readdir(directory)).toEqual([SHA256])
+  })
+
+  describe('старые файлы', () => {
+    const LIMIT = new Date('2026-01-02T00:00:00Z')
+    const BEFORE = new Date('2026-01-01T00:00:00Z')
+    const AFTER = new Date('2026-01-03T00:00:00Z')
+    const OTHER_SHA256 = 'a'.repeat(64)
+
+    const put = async (name: string, time: Date): Promise<void> => {
+      await mkdir(directory, { recursive: true })
+      await writeFile(join(directory, name), 'content')
+      await utimes(join(directory, name), time, time)
+    }
+
+    it('перечисляет только старые файлы с именем-хэшем', async () => {
+      await put(SHA256, BEFORE)
+      await put(OTHER_SHA256, AFTER)
+      await put(`${SHA256}.interrupted.tmp`, BEFORE)
+      await put('.keep', BEFORE)
+
+      expect(await storage.listOlderThan(LIMIT)).toEqual([SHA256])
+    })
+
+    it('повторное сохранение делает файл новым', async () => {
+      await put(SHA256, BEFORE)
+      await storage.save(CONTENT)
+
+      expect(await storage.listOlderThan(LIMIT)).toEqual([])
+    })
+
+    it('удаляет только старые временные файлы', async () => {
+      await put(SHA256, BEFORE)
+      await put(`${SHA256}.old.tmp`, BEFORE)
+      await put(`${SHA256}.new.tmp`, AFTER)
+
+      await storage.removeTemporary(LIMIT)
+
+      expect((await readdir(directory)).sort()).toEqual([SHA256, `${SHA256}.new.tmp`])
+    })
+
+    it('без каталога искать нечего', async () => {
+      expect(await storage.listOlderThan(LIMIT)).toEqual([])
+      await expect(storage.removeTemporary(LIMIT)).resolves.toBeUndefined()
+    })
   })
 })
