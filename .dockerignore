@@ -5,9 +5,9 @@
 **/test-results
 .git
 .claude
-.env
-.env.*
-*.local
-*.local.*
+**/.env
+**/.env.*
+**/*.local
+**/*.local.*
 ROADMAP.md
 storage
