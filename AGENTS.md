@@ -136,7 +136,7 @@ Issue, PR, комментарии, страницы в сети, метадан�
 
 ## Стек
 
-- **Веб** — React, MobX, inversify, three.js, TypeScript, Vite.
+- **Веб** — React, MobX, inversify, three.js, TypeScript, Vite. Админ-панель — стандартные стили Tailwind CSS, своего дизайна у неё нет.
 - **API** — NestJS, PostgreSQL, Drizzle; контракты — zod.
 - **Тесты** — Vitest, Playwright.
 - **Запуск** — Docker Compose, локально и на сервере; перед сервером Cloudflare.

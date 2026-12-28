@@ -1,9 +1,9 @@
 import js from '@eslint/js'
+import { defineConfig, globalIgnores } from 'eslint/config'
 import prettierConfig from 'eslint-config-prettier'
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript'
-import importPlugin from 'eslint-plugin-import-x'
+import importX from 'eslint-plugin-import-x'
 import reactHooks from 'eslint-plugin-react-hooks'
-import unusedImports from 'eslint-plugin-unused-imports'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
@@ -14,7 +14,7 @@ import tseslint from 'typescript-eslint'
 const boundary = (files, { patterns = [], paths = [] }) => ({
   files,
   rules: {
-    '@typescript-eslint/no-restricted-imports': ['error', { patterns, paths }],
+    'no-restricted-imports': ['error', { patterns, paths }],
   },
 })
 
@@ -198,30 +198,50 @@ const apiLayers = [
 
 const contractsLayer = boundary(['packages/contracts/**/*.ts'], { patterns: [NO_PARENT, NO_APPS] })
 
-export default [
+/** Свои зависимости пакета. Из-за общего `node_modules` чужая нашлась бы и без записи в `package.json`. */
+const ownDependencies = ['apps/web', 'apps/api', 'packages/contracts'].flatMap((dir) => [
   {
-    ignores: [
-      '**/node_modules/**',
-      '**/dist/**',
-      '**/coverage/**',
-      '**/playwright-report/**',
-      '**/test-results/**',
-      // Рабочие копии агентов проверяются из своих каталогов
-      '.claude/**',
-    ],
+    files: [`${dir}/**/*.{ts,tsx}`],
+    rules: {
+      // Инструменты вроде vitest стоят в корне
+      'import-x/no-extraneous-dependencies': [
+        'error',
+        { packageDir: [import.meta.dirname, `${import.meta.dirname}/${dir}`] },
+      ],
+    },
   },
+  {
+    files: [`${dir}/src/**/*.{ts,tsx}`],
+    rules: {
+      'import-x/no-extraneous-dependencies': [
+        'error',
+        { packageDir: `${import.meta.dirname}/${dir}`, devDependencies: false },
+      ],
+    },
+  },
+])
+
+export default defineConfig(
+  globalIgnores([
+    '**/dist/**',
+    '**/coverage/**',
+    '**/playwright-report/**',
+    '**/test-results/**',
+    // Рабочие копии агентов проверяются из своих каталогов
+    '.claude/**',
+    // Локальные заметки и прототипы, в git не попадают
+    '**/*.local/**',
+  ]),
   js.configs.recommended,
-  ...tseslint.configs.recommended,
-  prettierConfig,
   {
     files: ['**/*.{ts,tsx,js,mjs}'],
-    languageOptions: { ecmaVersion: 'latest', globals: globals.node },
+    languageOptions: { globals: globals.node },
     settings: {
       // Свои модули — группа internal: после npm-зависимостей, через пустую строку
       'import-x/internal-regex': '^(#|@maskshowroom/)',
       // Без этих настроек import-x не резолвит и не разбирает .ts-файлы, и no-cycle не находит циклов
-      'import-x/extensions': importPlugin.flatConfigs.typescript.settings['import-x/extensions'],
-      'import-x/parsers': importPlugin.flatConfigs.typescript.settings['import-x/parsers'],
+      'import-x/extensions': importX.flatConfigs.typescript.settings['import-x/extensions'],
+      'import-x/parsers': importX.flatConfigs.typescript.settings['import-x/parsers'],
       'import-x/resolver-next': [
         createTypeScriptImportResolver({
           noWarnOnMultipleProjects: true,
@@ -229,15 +249,16 @@ export default [
         }),
       ],
     },
-    plugins: { import: importPlugin, 'unused-imports': unusedImports },
+    plugins: { 'import-x': importX },
     rules: {
       'no-plusplus': ['error', { allowForLoopAfterthoughts: true }],
       'prefer-destructuring': ['error', { object: true, array: false }],
-      'no-debugger': 'error',
       'object-shorthand': ['error', 'always'],
 
-      'import/no-duplicates': 'error',
-      'import/order': [
+      'import-x/no-duplicates': 'error',
+      'import-x/no-self-import': 'error',
+      'import-x/no-cycle': ['error', { maxDepth: Infinity, ignoreExternal: true }],
+      'import-x/order': [
         'error',
         {
           groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
@@ -245,20 +266,23 @@ export default [
           alphabetize: { order: 'asc', caseInsensitive: true },
         },
       ],
-      'import/no-cycle': ['error', { maxDepth: Infinity, ignoreExternal: true }],
-      'unused-imports/no-unused-imports': 'error',
     },
   },
   {
-    // Проверка с типами — для всего, что покрывают tsconfig.json пакетов
+    // Проверка с типами: промис без await и без обработки — ошибка, осознанный запуск без ожидания помечается void
     files: ['**/*.{ts,tsx}'],
-    ignores: ['*.ts'],
+    extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {
-      // Промис без await и без обработки — ошибка; осознанный запуск без ожидания помечается void
-      '@typescript-eslint/no-floating-promises': 'error',
-      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/no-deprecated': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
     },
+  },
+  {
+    // Корневые конфиги не входят ни в один tsconfig.json
+    files: ['*.ts'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { parserOptions: { projectService: false } },
   },
   {
     files: ['**/*.{ts,tsx}'],
@@ -270,8 +294,10 @@ export default [
       ],
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-use-before-define': ['error', { variables: false, functions: false, classes: false }],
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', enableAutofixRemoval: { imports: true } },
+      ],
       '@typescript-eslint/ban-ts-comment': [
         'error',
         { 'ts-ignore': true, 'ts-expect-error': 'allow-with-description' },
@@ -281,20 +307,20 @@ export default [
   {
     // Default-экспорт остаётся только конфигам: его требуют сами инструменты
     files: ['{apps,packages}/*/{src,tests,e2e,fixtures}/**/*.{ts,tsx}'],
-    rules: { 'import/no-default-export': 'error' },
+    rules: { 'import-x/no-default-export': 'error' },
   },
   {
     files: ['{apps,packages}/*/src/**/*.{ts,tsx}'],
     rules: { 'no-console': 'error' },
   },
+  ...ownDependencies,
   {
     files: ['apps/web/{src,tests,e2e}/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
-    plugins: { 'react-hooks': reactHooks },
-    rules: {
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'error',
-    },
+  },
+  {
+    files: ['apps/web/{src,tests}/**/*.{ts,tsx}'],
+    extends: [reactHooks.configs.flat.recommended],
   },
   {
     // Кадры идут через тикер: он останавливается, когда на сцене ничего не меняется
@@ -325,4 +351,5 @@ export default [
   ...webLayers,
   ...apiLayers,
   contractsLayer,
-]
+  prettierConfig
+)
