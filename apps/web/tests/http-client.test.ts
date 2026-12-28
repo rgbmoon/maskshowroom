@@ -71,7 +71,7 @@ describe('HttpClient', () => {
     const request = get(
       (_url, { signal }) =>
         new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(signal.reason))
+          signal?.addEventListener('abort', () => reject(signal.reason as Error))
         }),
       controller.signal
     )

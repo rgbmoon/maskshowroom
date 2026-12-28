@@ -305,6 +305,11 @@ export default defineConfig(
     },
   },
   {
+    // Дублёр повторяет асинхронный интерфейс, даже когда ждать ему нечего
+    files: ['{apps,packages}/*/{tests,e2e}/**/*.{ts,tsx}'],
+    rules: { '@typescript-eslint/require-await': 'off' },
+  },
+  {
     // Default-экспорт остаётся только конфигам: его требуют сами инструменты
     files: ['{apps,packages}/*/{src,tests,e2e,fixtures}/**/*.{ts,tsx}'],
     rules: { 'import-x/no-default-export': 'error' },
