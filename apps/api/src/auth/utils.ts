@@ -1,8 +1,15 @@
+import { createHash } from 'node:crypto'
+
 import type { NextFunction, Request, Response } from 'express'
 import type { CookieOptions } from 'express-session'
 
+import type { SessionIdentity } from './types'
+
 /** Логины хранятся в нижнем регистре: так же приводится и введённый. */
 export const normalizeLogin = (login: string): string => login.toLowerCase()
+
+/** Отпечаток хэша пароля. У каждого хэша своя соль, поэтому отпечаток меняется при любой смене пароля. */
+export const fingerprintOf = (passwordHash: string): string => createHash('sha256').update(passwordHash).digest('hex')
 
 /** Совпадает ли сайт, с которого пришёл запрос, с адресом API. `Origin: null` и мусор — чужие. */
 export const isSameOrigin = (origin: string | undefined, host: string | undefined): boolean =>
@@ -28,9 +35,9 @@ const settle = (run: (callback: (error: unknown) => void) => void): Promise<void
   })
 
 /** Начинает сессию администратора под новым id: подброшенный до входа id бесполезен. */
-export const startSession = async (request: Request, adminId: string): Promise<void> => {
+export const startSession = async (request: Request, identity: SessionIdentity): Promise<void> => {
   await settle((callback) => request.session.regenerate(callback))
-  request.session.adminId = adminId
+  Object.assign(request.session, identity)
   // Без явного сохранения ошибка базы пришла бы уже после ответа об успешном входе
   await settle((callback) => request.session.save(callback))
 }

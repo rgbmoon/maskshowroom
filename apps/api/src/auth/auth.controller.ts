@@ -31,11 +31,11 @@ export class AuthController {
     @Body(new ZodPipe(loginRequestSchema)) credentials: LoginRequest,
     @Req() request: Request
   ): Promise<SessionUser> {
-    const { id, login } = await this.service.authenticate(credentials)
+    const { user, identity } = await this.service.authenticate(credentials)
 
-    await startSession(request, id)
+    await startSession(request, identity)
 
-    return { login }
+    return user
   }
 
   @Post('logout')
@@ -47,6 +47,6 @@ export class AuthController {
 
   @Get('me')
   me(@Req() request: Request): Promise<SessionUser> {
-    return this.service.getSessionUser(request.session.adminId)
+    return this.service.getSessionUser(request.session)
   }
 }

@@ -8,8 +8,8 @@ import type { LoginRequest, SessionUser } from '@maskshowroom/contracts/auth'
 
 import { AdminUsersRepository } from './admin-users.repository'
 import { PasswordHasher } from './password-hasher'
-import type { AdminUser } from './types'
-import { normalizeLogin } from './utils'
+import type { AuthenticatedAdmin, SessionIdentity } from './types'
+import { fingerprintOf, normalizeLogin } from './utils'
 
 /** Проверка пароля и администратора сессии. */
 @Injectable()
@@ -32,21 +32,27 @@ export class AuthService implements OnModuleInit {
   }
 
   /** Находит администратора по логину и паролю. Неизвестный логин и неверный пароль неотличимы. */
-  async authenticate({ login, password }: LoginRequest): Promise<AdminUser> {
+  async authenticate({ login, password }: LoginRequest): Promise<AuthenticatedAdmin> {
     const admin = await this.repository.findByLogin(normalizeLogin(login))
     // Пароль проверяется и без администратора: иначе быстрый отказ выдавал бы, что логина нет
     const isValid = await this.hasher.verify(admin?.passwordHash ?? this.unknownLoginHash, password)
 
     if (!admin || !isValid) throw new DomainError('invalid_credentials', 'Wrong login or password')
 
-    return { id: admin.id, login: admin.login }
+    return {
+      user: { login: admin.login },
+      // Отпечаток того хэша, который проверен: если пароль сменят до конца входа, сессия окажется недействительной
+      identity: { adminId: admin.id, passwordFingerprint: fingerprintOf(admin.passwordHash) },
+    }
   }
 
-  /** Администратор сессии. Удалённому доступ закрыт сразу, а не по истечении сессии. */
-  async getSessionUser(adminId: string | undefined): Promise<SessionUser> {
+  /** Администратор сессии. Удаление администратора и смена пароля закрывают доступ сразу, а не по истечении сессии. */
+  async getSessionUser({ adminId, passwordFingerprint }: Partial<SessionIdentity>): Promise<SessionUser> {
     const admin = adminId === undefined ? undefined : await this.repository.findById(adminId)
 
-    if (!admin) throw new DomainError('unauthorized', 'Sign in first')
+    if (!admin || fingerprintOf(admin.passwordHash) !== passwordFingerprint) {
+      throw new DomainError('unauthorized', 'Sign in first')
+    }
 
     return { login: admin.login }
   }

@@ -1,6 +1,8 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { AdminUsersRepository } from '#src/auth/admin-users.repository'
+import { PasswordHasher } from '#src/auth/password-hasher'
 import { adminUsers, session } from '#src/db/schema'
 import { sessionUserSchema } from '@maskshowroom/contracts/auth'
 import { apiErrorSchema } from '@maskshowroom/contracts/errors'
@@ -128,6 +130,18 @@ describe('вход', () => {
     expect(await readExpire()).toEqual([{ expire }])
   })
 
+  it('сессия хранит отпечаток вместо хэша пароля и без отпечатка не действует', async () => {
+    const cookie = cookieOf(await login())
+    const [{ sess }] = await api.database.db.select({ sess: session.sess }).from(session)
+
+    expect(sess).toMatchObject({ adminId, passwordFingerprint: expect.stringMatching(/^[\da-f]{64}$/) as unknown })
+    expect(JSON.stringify(sess)).not.toContain('$argon2')
+
+    await api.database.db.update(session).set({ sess: sql`(${session.sess}::jsonb - 'passwordFingerprint')::json` })
+    expect(await statusOf('/api/auth/me', cookie)).toBe(401)
+    expect(await statusOf('/api/admin/showrooms', cookie)).toBe(401)
+  })
+
   it('удалённый администратор теряет доступ сразу', async () => {
     const cookie = cookieOf(await login())
 
@@ -152,6 +166,56 @@ describe('вход', () => {
     expect(blocked.status).toBe(429)
     expect(apiErrorSchema.parse(await blocked.json()).code).toBe('too_many_requests')
     expect((await login(CREDENTIALS, { from: '198.51.100.2' })).status).toBe(200)
+  })
+})
+
+describe('смена пароля во время входа', () => {
+  const real = new PasswordHasher()
+  let api: TestApp
+  let duringVerify: () => Promise<void> = async () => {}
+
+  beforeAll(async () => {
+    api = await createTestApp({
+      hasher: {
+        hash: (password) => real.hash(password),
+        // Старый хэш уже прочитан и проверен, но вход не закончен, пока не завершится `duringVerify`
+        verify: async (passwordHash, password) => {
+          const isValid = await real.verify(passwordHash, password)
+
+          await duringVerify()
+
+          return isValid
+        },
+      },
+    })
+  })
+
+  afterAll(() => api?.close())
+
+  it('сессия, открытая со старым паролем, не действует', async () => {
+    const adminId = await api.createAdmin()
+    const newPassword = 'change-me-again'
+    let replaced = 0
+
+    duringVerify = async () => {
+      await new AdminUsersRepository(api.database.db).replacePassword(adminId, await real.hash(newPassword))
+      replaced += 1
+    }
+
+    const cookie = await api.login()
+
+    expect(replaced).toBe(1)
+    expect(cookie).not.toBe('')
+
+    for (const path of ['/api/auth/me', '/api/admin/showrooms']) {
+      expect((await api.request(path, { cookie })).status, path).toBe(401)
+    }
+
+    duringVerify = async () => {}
+
+    const fresh = await api.login({ ...CREDENTIALS, password: newPassword })
+
+    expect((await api.request('/api/auth/me', { cookie: fresh })).status).toBe(200)
   })
 })
 

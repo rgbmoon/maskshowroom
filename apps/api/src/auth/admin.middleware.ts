@@ -14,7 +14,7 @@ export class AdminMiddleware implements NestMiddleware<Request, Response> {
   }
 
   async use(request: Request, _response: Response, next: NextFunction): Promise<void> {
-    await this.service.getSessionUser(request.session.adminId)
+    await this.service.getSessionUser(request.session)
     next()
   }
 }

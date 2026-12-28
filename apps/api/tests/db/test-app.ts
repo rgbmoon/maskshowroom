@@ -40,10 +40,16 @@ export const cookieOf = (response: Response): string => response.headers.getSetC
 
 interface TestAppOptions extends Pick<ModuleMetadata, 'controllers'> {
   cookieSecure?: boolean
+  /** Замена проверки пароля: останавливает вход посередине. */
+  hasher?: Pick<PasswordHasher, 'hash' | 'verify'>
 }
 
 /** Поднимает всё приложение на своей базе. */
-export const createTestApp = async ({ cookieSecure = false, controllers }: TestAppOptions = {}): Promise<TestApp> => {
+export const createTestApp = async ({
+  cookieSecure = false,
+  controllers,
+  hasher = new PasswordHasher(),
+}: TestAppOptions = {}): Promise<TestApp> => {
   const database = await createTestDatabase()
   const config: AppConfig = {
     databaseUrl: database.url,
@@ -54,6 +60,8 @@ export const createTestApp = async ({ cookieSecure = false, controllers }: TestA
   const module = await Test.createTestingModule({ imports: [AppModule], controllers })
     .overrideProvider(APP_CONFIG)
     .useValue(config)
+    .overrideProvider(PasswordHasher)
+    .useValue(hasher)
     .compile()
   const app = module.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] })
 
