@@ -1,0 +1,41 @@
+# Локальные файлы: роадмап, личные слова для проверки, заметки агентов
+ROADMAP.md
+*.local
+*.local.*
+.claude/.cc-writes
+.claude/worktrees/
+
+# Окружение и ключи
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Модели масок принадлежат авторам: в git лежат только сгенерированные фикстуры
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.stl
+*.blend
+*.blend[0-9]*
+*.ztl
+*.zpr
+*.usdz
+*.spp
+!**/fixtures/**/*.glb
+!**/fixtures/**/*.gltf
+/storage/
+*.dump
+*.bak
+*.sql.gz
+
+# Сборка и отчёты
+node_modules
+dist
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+.DS_Store

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Личные данные и секреты не попадают в коммит
+set -e
+
+node tools/privacy-check.mjs --identity --staged
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner --log-level warn
+else
+  echo 'pre-commit: gitleaks не установлен, секреты ищет только privacy-check' >&2
+fi

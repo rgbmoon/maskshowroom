@@ -1,0 +1,3 @@
+#!/bin/sh
+# Личные данные не попадают в сообщение коммита
+exec node tools/privacy-check.mjs --message "$1"
