@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { models, showrooms } from '#src/db/schema'
@@ -152,6 +152,25 @@ describe('шоурумы', () => {
     expect((await admin(`/${id}`, { method: 'DELETE' })).status).toBe(204)
     expect((await api.request(`/api/showrooms/${id}`)).status).toBe(404)
     expect(await api.database.db.$count(models, eq(models.id, modelId))).toBe(1)
+  })
+
+  it('срок модели без шоурума начинается, когда она его потеряла, а не раньше', async () => {
+    const isOld = async (id: string): Promise<boolean> =>
+      (await api.database.db.$count(models, and(eq(models.id, id), eq(models.createdAt, LONG_AGO)))) === 1
+    const makeOld = () => api.database.db.update(models).set({ createdAt: LONG_AGO })
+    const { id } = await create('Mask')
+
+    await makeOld()
+    await admin(`/${id}`, { method: 'PATCH', body: { title: 'Renamed' } })
+    await admin(`/${id}`, { method: 'PATCH', body: { title: 'Same model', modelId } })
+    expect([await isOld(modelId), await isOld(otherModelId)]).toEqual([true, true])
+
+    await admin(`/${id}`, { method: 'PATCH', body: { modelId: otherModelId } })
+    expect([await isOld(modelId), await isOld(otherModelId)]).toEqual([false, true])
+
+    await makeOld()
+    await admin(`/${id}`, { method: 'DELETE' })
+    expect([await isOld(modelId), await isOld(otherModelId)]).toEqual([true, false])
   })
 
   it('несуществующая модель — ошибка поля modelId', async () => {

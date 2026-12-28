@@ -48,11 +48,21 @@ export const compressTextures = async (document: Document): Promise<void> => {
   const textures = document.getRoot().listTextures()
   // Одна очередь на всех: освободившийся берёт следующую текстуру
   const queue = textures.values()
+  const failures: unknown[] = []
   const work = async (): Promise<void> => {
-    for (const texture of queue) await compressTexture(texture)
+    for (const texture of queue) {
+      try {
+        await compressTexture(texture)
+      } catch (error) {
+        failures.push(error)
+      }
+      if (failures.length > 0) return
+    }
   }
 
+  // Начатое дожидаемся и после ошибки: иначе следующая загрузка легла бы поверх ещё занятой памяти
   await Promise.all(Array.from({ length: TEXTURE_CONCURRENCY }, work))
+  if (failures.length > 0) throw failures[0]
 
   if (textures.length > 0) document.createExtension(EXTTextureWebP).setRequired(true)
 }

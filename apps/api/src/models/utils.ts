@@ -62,6 +62,3 @@ export const sendFile = async (
     stream.destroy()
   }
 }
-
-/** Публичный адрес миниатюры или вырезки. */
-export const toImageUrl = (sha256: string): string => `/api/previews/${sha256}`

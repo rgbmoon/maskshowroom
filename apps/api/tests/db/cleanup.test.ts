@@ -1,9 +1,10 @@
 import { mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import sharp from 'sharp'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { models, showrooms } from '#src/db/schema'
 import { CleanupService } from '#src/models/cleanup.service'
@@ -80,6 +81,8 @@ describe('уборка', () => {
     for (const directory of ['models', 'images']) await mkdir(join(api.storageDir, directory), { recursive: true })
   })
 
+  afterEach(() => vi.restoreAllMocks())
+
   afterAll(() => api?.close())
 
   it('удаляет старую модель без шоурума вместе с её картинками, даже свежими', async () => {
@@ -111,6 +114,7 @@ describe('уборка', () => {
   })
 
   it('удаляет старые файлы без записей и остатки записей, а свежие оставляет', async () => {
+    await addModel('a', FRESH)
     for (const directory of ['models', 'images'] as const) {
       await put(directory, hash('d'), OLD)
       await put(directory, hash('e'), FRESH)
@@ -120,9 +124,27 @@ describe('уборка', () => {
 
     await cleanup()
 
-    for (const directory of ['models', 'images'] as const) {
-      expect(await filesIn(directory)).toEqual([hash('e'), `${hash('f')}.new.tmp`])
-    }
+    expect(await filesIn('models')).toEqual([hash('a'), hash('e'), `${hash('f')}.new.tmp`])
+    expect(await filesIn('images')).toEqual([hash('e'), `${hash('f')}.new.tmp`])
+  })
+
+  it('без единой модели в базе файлы без записей целы, а о них есть предупреждение', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue()
+
+    // Последнюю модель удаляет сама уборка: её файлы и остатки записей — единственное, что можно убрать
+    await put('images', hash('1'), OLD)
+    await addModel('a', OLD, { preview: hash('1') })
+    await put('models', hash('b'), OLD)
+    await put('models', hash('c'), OLD)
+    await put('models', `${hash('f')}.old.tmp`, OLD)
+    await put('images', hash('2'), OLD)
+
+    await cleanup()
+
+    expect(await api.database.db.$count(models)).toBe(0)
+    expect(await filesIn('models')).toEqual([hash('b'), hash('c')])
+    expect(await filesIn('images')).toEqual([hash('2')])
+    expect(warn.mock.calls).toEqual([['The database has no models, so 3 files without records were kept']])
   })
 
   it('повторная загрузка старой брошенной модели начинает её срок заново', async () => {
@@ -146,6 +168,8 @@ describe('уборка', () => {
     await upload()
     const [name] = await filesIn('models')
     await api.database.db.delete(models)
+    // В пустой базе уборка файлов без записей не трогает
+    await addModel('a', FRESH)
     await utimes(join(api.storageDir, 'models', name), hoursAgo(OLD), hoursAgo(OLD))
 
     // Уборка уже выбрала файл и медлит: без общей очереди загрузка успела бы закончиться до удаления
@@ -162,8 +186,8 @@ describe('уборка', () => {
     await cleanup()
     await uploading
 
-    expect(await api.database.db.$count(models)).toBe(1)
-    expect(await filesIn('models')).toEqual([name])
+    expect(await api.database.db.$count(models)).toBe(2)
+    expect(await filesIn('models')).toEqual([name, hash('a')].sort())
   })
 
   it('картинка и модель сохраняются в одной очереди с уборкой', async () => {

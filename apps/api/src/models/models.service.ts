@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 
 import { DomainError } from '#src/domain-error'
 import type { ModelStorage, StoredFile } from '#src/storage/types'
+import { toImageUrl } from '#src/utils'
 import type { ModelLinkQuery, UploadedModel } from '@maskshowroom/contracts/models'
 
 import { IMAGE_FILES, IMAGE_FORMATS, MODEL_FILES } from './constants'
@@ -11,7 +12,6 @@ import { ModelsRepository } from './models.repository'
 import { processModel } from './processing/process-model'
 import { SignedModelLinks } from './signed-model-links'
 import type { ImageKind } from './types'
-import { toImageUrl } from './utils'
 
 /** Загрузка моделей и картинок, выдача файлов. */
 @Injectable()

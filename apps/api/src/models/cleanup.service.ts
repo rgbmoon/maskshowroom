@@ -52,9 +52,13 @@ export class CleanupService implements OnApplicationBootstrap, OnModuleDestroy {
       const before = new Date(this.now() - UNUSED_AGE_MS)
       const removed = await this.repository.deleteUnused(before)
       const used = await this.repository.listFiles()
+      // Пустая база бывает и у нового сервера, куда ещё не загрузили копию: тогда файлы без записей — это все маски
+      const isDatabaseEmpty = used.models.length === 0
+      const kept =
+        (await this.removeUnused(this.modelFiles, before, removed.models, used.models, isDatabaseEmpty)) +
+        (await this.removeUnused(this.imageFiles, before, removed.images, used.images, isDatabaseEmpty))
 
-      await this.removeUnused(this.modelFiles, before, removed.models, used.models)
-      await this.removeUnused(this.imageFiles, before, removed.images, used.images)
+      if (kept > 0) this.logger.warn(`The database has no models, so ${kept} files without records were kept`)
     })
   }
 
@@ -67,12 +71,28 @@ export class CleanupService implements OnApplicationBootstrap, OnModuleDestroy {
     })
   }
 
-  /** Файлы удалённых моделей удаляются сразу, остальные без записи — когда состарятся. */
-  private async removeUnused(files: ModelStorage, before: Date, removed: string[], used: string[]): Promise<void> {
-    const candidates = [...removed, ...(await files.listOlderThan(before))]
+  /**
+   * Файлы удалённых моделей удаляются сразу, остальные без записи — когда состарятся. С `keepStrays` остальные только
+   * считаются. Возвращает, сколько файлов без записи оставлено.
+   */
+  private async removeUnused(
+    files: ModelStorage,
+    before: Date,
+    removed: string[],
+    used: string[],
+    keepStrays: boolean
+  ): Promise<number> {
     const known = new Set(used)
 
-    for (const sha256 of candidates.filter((candidate) => !known.has(candidate))) await files.remove(sha256)
+    for (const sha256 of removed.filter((name) => !known.has(name))) await files.remove(sha256)
     await files.removeTemporary(new Date(this.now() - TEMPORARY_AGE_MS))
+
+    const strays = (await files.listOlderThan(before)).filter((name) => !known.has(name))
+
+    if (keepStrays) return strays.length
+
+    for (const sha256 of strays) await files.remove(sha256)
+
+    return 0
   }
 }

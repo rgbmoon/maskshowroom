@@ -41,24 +41,52 @@ export class ShowroomsRepository {
   }
 
   /** Возвращает `false`, если записи нет. */
-  async update(id: string, changes: UpdateShowroomRequest): Promise<boolean> {
-    const rows = await this.withKnownModel(
-      this.db
-        .update(showrooms)
-        .set({ ...changes, updatedAt: sql`now()` })
-        .where(eq(showrooms.id, id))
-        .returning({ id: showrooms.id })
-        .execute()
-    )
+  update(id: string, changes: UpdateShowroomRequest): Promise<boolean> {
+    return this.withKnownModel(
+      this.db.transaction(async (tx) => {
+        // Строка блокируется: одновременная правка не подменит прежнюю модель до записи новой
+        const rows = await tx
+          .select({ modelId: showrooms.modelId })
+          .from(showrooms)
+          .where(eq(showrooms.id, id))
+          .for('update')
+        const previous = rows.at(0)
 
-    return rows.length > 0
+        if (!previous) return false
+
+        await tx
+          .update(showrooms)
+          .set({ ...changes, updatedAt: sql`now()` })
+          .where(eq(showrooms.id, id))
+        if (changes.modelId !== undefined && changes.modelId !== previous.modelId) {
+          await this.restartUnusedTerm(tx, previous.modelId)
+        }
+
+        return true
+      })
+    )
   }
 
   /** Возвращает `false`, если записи нет. Модель остаётся. */
-  async delete(id: string): Promise<boolean> {
-    const rows = await this.db.delete(showrooms).where(eq(showrooms.id, id)).returning({ id: showrooms.id })
+  delete(id: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.delete(showrooms).where(eq(showrooms.id, id)).returning({ modelId: showrooms.modelId })
+      const deleted = rows.at(0)
 
-    return rows.length > 0
+      if (!deleted) return false
+
+      await this.restartUnusedTerm(tx, deleted.modelId)
+
+      return true
+    })
+  }
+
+  /** Заново отсчитывает срок модели, потерявшей шоурум: ошибку успевают исправить до уборки. */
+  private async restartUnusedTerm(tx: Pick<Database, 'update'>, modelId: string): Promise<void> {
+    await tx
+      .update(models)
+      .set({ createdAt: sql`now()` })
+      .where(eq(models.id, modelId))
   }
 
   private select() {
