@@ -1,5 +1,17 @@
-import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import {
+  Bone,
+  Box3,
+  BoxGeometry,
+  Float32BufferAttribute,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
+  Vector3,
+} from 'three'
+import { describe, expect, it, vi } from 'vitest'
 
 import { MaskView } from '#src/views/mask'
 import { placeOnFace } from '#src/views/utils'
@@ -58,7 +70,7 @@ describe('MaskView', () => {
     expectBounds(view, [-0.13, -0.08, 0], [0.13, 0.04, 0.1])
   })
 
-  it('applies the corrections over the automatic placement', () => {
+  it('applies the scale and the offset over the automatic placement', () => {
     const view = new MaskView()
     view.setModel(createBox([0, 0, 0], [26, 12, 10]))
 
@@ -68,12 +80,80 @@ describe('MaskView', () => {
     view.setFit({ ...NO_FIT, offset: [10, -20, 30] })
     expectBounds(view, [-0.12, -0.1, 0.03], [0.14, 0.02, 0.13])
 
-    // Четверть оборота вокруг оси взгляда, против часовой стрелки для зрителя: верх уходит влево
-    view.setFit({ ...NO_FIT, rotation: [0, 0, 90] })
-    expectBounds(view, [-0.04, -0.13, 0], [0.08, 0.13, 0.1])
-
     view.setFit(NO_FIT)
     expectBounds(view, [-0.13, -0.08, 0], [0.13, 0.04, 0.1])
+  })
+
+  it('puts the back of a mask exported backwards on the face', () => {
+    const view = new MaskView()
+    // Нос, узкая часть, смотрит назад: после разворота он должен оказаться впереди
+    const model = createBox([-13, -6, 0], [13, 6, 4])
+    const nose = createBox([-1, -1, -6], [1, 1, 0])
+    model.add(nose)
+
+    view.setModel(model, { ...NO_FIT, rotation: [0, 180, 0] })
+
+    expectBounds(view, [-0.13, -0.08, 0], [0.13, 0.04, 0.1])
+    const { min, max } = new Box3().setFromObject(nose, true)
+    expect(min.z).toBeCloseTo(0.04, 6)
+    expect(max.z).toBeCloseTo(0.1, 6)
+  })
+
+  it('fits a wide mask turned on its side by the turned size', () => {
+    const view = new MaskView()
+
+    view.setModel(createBox([0, 0, 0], [24, 12, 10]), { ...NO_FIT, rotation: [0, 0, 90] })
+
+    // 12 × 24 × 10 после поворота: масштаб 0,01 по высоте, а не по ширине
+    expectBounds(view, [-0.06, -0.14, 0], [0.06, 0.1, 0.1])
+  })
+
+  it('turns a mask with a skeleton before the fitting too', () => {
+    const geometry = new BoxGeometry(24, 12, 10)
+    const { count } = geometry.attributes.position
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(new Uint16Array(count * 4), 4))
+    geometry.setAttribute(
+      'skinWeight',
+      new Float32BufferAttribute(Array.from({ length: count }, () => [1, 0, 0, 0]).flat(), 4)
+    )
+    const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial())
+    const bone = new Bone()
+    mesh.bind(new Skeleton([bone]))
+    const view = new MaskView()
+
+    // Кости стоят раньше меша: к его очереди они уже повёрнуты, а сам он ещё нет
+    view.setModel(new Group().add(bone, mesh))
+    view.setFit({ ...NO_FIT, rotation: [0, 0, 90] })
+
+    expectBounds(view, [-0.06, -0.14, 0], [0.06, 0.1, 0.1])
+  })
+
+  it('gives the same result whatever is set first', () => {
+    const fit = { scale: 2, offset: [10, 0, 0], rotation: [0, 0, 90] } as const
+    const createModel = () => createBox([0, 0, 0], [24, 12, 10])
+    const [modelFirst, fitFirst, together] = [new MaskView(), new MaskView(), new MaskView()]
+
+    modelFirst.setModel(createModel())
+    modelFirst.setFit(fit)
+    fitFirst.setFit(fit)
+    fitFirst.setModel(createModel())
+    together.setModel(createBox([0, 0, 0], [1, 1, 1]))
+    together.setModel(createModel(), fit)
+
+    for (const view of [modelFirst, fitFirst, together]) expectBounds(view, [-0.11, -0.28, 0], [0.13, 0.2, 0.2])
+  })
+
+  it('measures the model again only when it is turned', () => {
+    const view = new MaskView()
+    const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial())
+    view.setModel(mesh)
+    const measure = vi.spyOn(mesh, 'getVertexPosition')
+
+    view.setFit({ scale: 2, offset: [1, 2, 3], rotation: [0, 0, 0] })
+    expect(measure).not.toHaveBeenCalled()
+
+    view.setFit({ scale: 2, offset: [1, 2, 3], rotation: [0, 5, 0] })
+    expect(measure).toHaveBeenCalled()
   })
 
   it('does not depend on where the scene puts the face', () => {

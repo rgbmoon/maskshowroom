@@ -15,6 +15,7 @@ export class StageHost {
   private readonly stage: StageScene
   private readonly observer = new ResizeObserver(() => this.resize())
   private renderer: WebGLRenderer | null = null
+  private density: MediaQueryList | null = null
 
   constructor(
     @inject(TOKENS.stageElement) element: HTMLElement,
@@ -42,11 +43,13 @@ export class StageHost {
     this.stage.mount()
     this.ticker.start(this.render)
     this.observer.observe(this.element)
+    this.watchDensity()
     return true
   }
 
   destroy(): void {
     this.observer.disconnect()
+    this.density?.removeEventListener('change', this.onDensityChange)
     this.ticker.stop()
     this.stage.destroy()
     if (!this.renderer) return
@@ -68,6 +71,17 @@ export class StageHost {
     this.stage.resize(clientWidth, clientHeight)
     // Новый размер стирает канвас: ждать кадра тикера — значит мигнуть
     this.render()
+  }
+
+  /** Ждёт смены плотности: на другом мониторе она другая, а размер в CSS-пикселях может остаться прежним. */
+  private watchDensity(): void {
+    this.density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+    this.density.addEventListener('change', this.onDensityChange, { once: true })
+  }
+
+  private readonly onDensityChange = (): void => {
+    this.watchDensity()
+    this.resize()
   }
 
   private readonly render = (): void => {

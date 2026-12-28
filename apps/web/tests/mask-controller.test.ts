@@ -1,7 +1,7 @@
 import { configure } from 'mobx'
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
 import type { Object3D } from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { MaskController } from '#src/controllers/mask'
 import { ModelLoadError } from '#src/engine/model-load-error'
@@ -53,6 +53,10 @@ const setup = () => {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('MaskController', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('loads the chosen mask, reports the progress and shows the model', async () => {
     const { loads, store, ticker, isShown } = setup()
     const { model } = createModel()
@@ -120,6 +124,44 @@ describe('MaskController', () => {
     expect(isShown(second.model)).toBe(true)
     expect(isShown(first.model)).toBe(false)
     expect(first.disposed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports an unexpected failure to the page, frees the new model and keeps the previous one', async () => {
+    const reportError = vi.fn()
+    vi.stubGlobal('window', { reportError })
+    const { loads, store, isShown } = setup()
+    const [first, broken] = [createModel(), createModel()]
+    await store.select('a')
+    loads[0].resolve(first.model)
+    await settle()
+
+    const failure = new Error('bug in the view')
+    vi.spyOn(broken.model, 'getVertexPosition').mockImplementation(() => {
+      throw failure
+    })
+    await store.select('b')
+    loads[1].resolve(broken.model)
+    await settle()
+
+    expect(store.status).toBe(MASK_STATUS.error)
+    expect(reportError.mock.calls).toEqual([[failure]])
+    expect(broken.disposed).toHaveBeenCalledTimes(1)
+    expect(isShown(broken.model)).toBe(false)
+    expect(isShown(first.model)).toBe(true)
+    expect(first.disposed).not.toHaveBeenCalled()
+  })
+
+  it('does not report a failed download to the page', async () => {
+    const reportError = vi.fn()
+    vi.stubGlobal('window', { reportError })
+    const { loads, store } = setup()
+    await store.select('a')
+
+    loads[0].reject(new ModelLoadError('offline'))
+    await settle()
+
+    expect(store.status).toBe(MASK_STATUS.error)
+    expect(reportError).not.toHaveBeenCalled()
   })
 
   it('asks for a new link when the file answers 403', async () => {
