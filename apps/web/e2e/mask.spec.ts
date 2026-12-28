@@ -157,6 +157,43 @@ test('draws nothing while the scene stands still', async ({ page }) => {
   await expect.poll(() => drawCalls(page)).toBeGreaterThan(before)
 })
 
+test('redraws in full sharpness when the pixel density changes and the size does not', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  await page.setViewportSize({ width: 800, height: 600 })
+  // Плотность подставная: эмуляция Chromium меняет devicePixelRatio, но события об этом странице не шлёт
+  await page.addInitScript(() => {
+    let density = 1
+    const queries: { media: string; target: EventTarget }[] = []
+    Object.defineProperty(window, 'devicePixelRatio', { get: () => density })
+    window.matchMedia = (media) => {
+      const target = new EventTarget()
+      queries.push({ media, target })
+      return target as MediaQueryList
+    }
+    window.addEventListener('test:density', (event) => {
+      const previous = `(resolution: ${density}dppx)`
+      density = (event as CustomEvent<number>).detail
+      for (const { media, target } of [...queries]) {
+        if (media === previous) target.dispatchEvent(new Event('change'))
+      }
+    })
+  })
+  await page.goto('/')
+  await show(page, red)
+  const canvasWidth = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width)
+  await expect.poll(canvasWidth).toBe(800)
+
+  // Второй переход проверяет, что сцена продолжает следить; 3 упирается в потолок 2
+  for (const [density, width] of [
+    [1.5, 1200],
+    [3, 1600],
+  ]) {
+    await page.evaluate((detail) => window.dispatchEvent(new CustomEvent('test:density', { detail })), density)
+    await expect.poll(canvasWidth).toBe(width)
+  }
+})
+
 test('brings the mask back after a lost context', async ({ page }) => {
   const [red] = await createMasks(page)
   await serveMasks(page, [red])

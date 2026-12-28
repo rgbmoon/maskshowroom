@@ -1,4 +1,5 @@
 import { inject, injectable } from 'inversify'
+import type { Object3D } from 'three'
 
 import { LiveController } from '#src/engine/live-controller'
 import { ModelLoadError } from '#src/engine/model-load-error'
@@ -54,29 +55,31 @@ export class MaskController extends LiveController {
     const loading = new AbortController()
     this.loading = loading
     const { signal } = loading
+    let model: Object3D | null = null
 
     try {
-      const model = await this.loader.load(showroom.model, {
+      model = await this.loader.load(showroom.model, {
         signal,
         onProgress: (share) => this.store.reportProgress(showroom, share),
       })
       // Отмена могла прийти, когда загрузчик уже отдал модель
-      if (signal.aborted) {
-        disposeObject(model)
-        return
-      }
-
-      this.view.setModel(model)
-      this.view.setFit(showroom.fit)
-      this.ticker.invalidate()
-      this.store.reportReady(showroom)
+      signal.throwIfAborted()
+      this.view.setModel(model, showroom.fit)
     } catch (error) {
+      if (model) disposeObject(model)
       if (signal.aborted) return
       if (error instanceof ModelLoadError && error.status === LINK_EXPIRED_STATUS) {
         await this.store.reportExpired(showroom)
-      } else {
-        this.store.reportError(showroom)
+        return
       }
+
+      this.store.reportError(showroom)
+      // Не загрузка, а ошибка в коде: посетитель видит отказ, причина уходит в общий обработчик страницы
+      if (!(error instanceof ModelLoadError)) window.reportError(error)
+      return
     }
+
+    this.ticker.invalidate()
+    this.store.reportReady(showroom)
   }
 }

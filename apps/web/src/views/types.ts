@@ -12,7 +12,7 @@ export type Placement = {
   readonly position: Triple
 }
 
-/** Поправки к автоматической посадке: множитель, сдвиг в миллиметрах, поворот в градусах XYZ. */
+/** Поправки к посадке: поворот в градусах XYZ до неё, множитель масштаба и сдвиг в миллиметрах поверх неё. */
 export type FitCorrection = {
   readonly scale: number
   readonly offset: Triple
