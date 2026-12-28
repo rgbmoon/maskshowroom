@@ -1,0 +1,33 @@
+# Локальная разработка: исходники примонтированы, изменения подхватываются без пересборки. node_modules остаются из образа,
+# поэтому после смены зависимостей нужен `docker compose up --build`. Тестовых сервисов здесь нет.
+#
+# У dev-образов свои имена: с общим именем запуск без --build взял бы runtime-образ, собранный через `-f compose.yaml`.
+
+services:
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME}-migrate-dev
+    build:
+      target: dev
+    command: ['node', '--import', 'tsx', 'src/db/migrate.ts']
+    volumes: &api-sources
+      - ./apps/api/src:/app/apps/api/src:ro
+      - ./packages/contracts:/app/packages/contracts:ro
+
+  api:
+    image: ${COMPOSE_PROJECT_NAME}-api-dev
+    build:
+      target: dev
+    volumes: *api-sources
+
+  web:
+    image: ${COMPOSE_PROJECT_NAME}-web-dev
+    build:
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:3000
+    ports:
+      - 127.0.0.1:${WEB_PORT:-8090}:5173
+    volumes:
+      - ./apps/web/src:/app/apps/web/src:ro
+      - ./apps/web/index.html:/app/apps/web/index.html:ro
+      - ./packages/contracts:/app/packages/contracts:ro

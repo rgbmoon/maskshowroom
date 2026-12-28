@@ -1,0 +1,111 @@
+# Общее для локального запуска, CI и сервера. Локальная разработка добавляет compose.override.yaml — его Compose подхватывает
+# сам. Имя проекта берётся из папки, поэтому `name:` здесь нет: соседние worktree не мешают друг другу.
+
+x-api-build: &api-build
+  context: .
+  dockerfile: apps/api/Dockerfile
+  target: runtime
+
+x-api-environment: &api-environment
+  DATABASE_URL: postgres://maskshowroom:${POSTGRES_PASSWORD:-change-me}@db:5432/maskshowroom
+
+x-postgres-healthcheck:
+  &postgres-healthcheck # Проверка по TCP: во время инициализации образ слушает только сокет, и без -h база казалась бы готовой раньше времени
+  test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER"']
+  interval: 5s
+  timeout: 3s
+  retries: 10
+  start_period: 30s
+  start_interval: 500ms
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: maskshowroom
+      POSTGRES_DB: maskshowroom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      # С 18-й версии том монтируется уровнем выше: данные лежат в подпапке с номером версии
+      - db-data:/var/lib/postgresql
+    healthcheck: *postgres-healthcheck
+    restart: unless-stopped
+
+  migrate:
+    build: *api-build
+    command: ['node', 'dist/migrate.js']
+    environment: *api-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build: *api-build
+    environment:
+      <<: *api-environment
+      PORT: 3000
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # curl в образе нет, а node есть и в runtime, и в dev
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    init: true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    expose: ['8080']
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  test-db:
+    profiles: [test]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: change-me
+    tmpfs: /var/lib/postgresql
+    healthcheck: *postgres-healthcheck
+
+  test-api:
+    profiles: [test]
+    build:
+      <<: *api-build
+      target: test
+    environment:
+      # Каждый файл тестов создаёт на этом сервере свою базу
+      DATABASE_URL: postgres://postgres:change-me@test-db:5432/postgres
+    depends_on:
+      test-db:
+        condition: service_healthy
+
+  e2e:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: e2e
+    # Chromium не хватает стандартных 64 МБ разделяемой памяти
+    shm_size: 1gb
+
+volumes:
+  db-data:
