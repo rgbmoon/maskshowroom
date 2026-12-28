@@ -6,5 +6,7 @@ import { ApiErrorFilter } from './api-error.filter'
 export const configureApp = (app: NestExpressApplication): void => {
   app.setGlobalPrefix('api')
   app.disable('x-powered-by')
+  // Перед API стоит прокси из частной сети. Без этого все посетители делили бы один лимит, а адресу извне верить нельзя
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal'])
   app.useGlobalFilters(new ApiErrorFilter())
 }

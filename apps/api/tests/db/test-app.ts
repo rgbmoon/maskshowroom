@@ -1,0 +1,104 @@
+import type { ModuleMetadata } from '@nestjs/common'
+import type { NestExpressApplication } from '@nestjs/platform-express'
+import { Test } from '@nestjs/testing'
+
+import { AppModule } from '#src/app.module'
+import { PasswordHasher } from '#src/auth/password-hasher'
+import { APP_CONFIG } from '#src/config/constants'
+import type { AppConfig } from '#src/config/types'
+import { adminUsers } from '#src/db/schema'
+import { configureApp } from '#src/utils'
+
+import { createTestDatabase } from './test-database'
+import type { TestDatabase } from './test-database'
+
+export const CREDENTIALS = { login: 'admin', password: 'change-me-please' }
+
+interface RequestOptions {
+  method?: string
+  body?: unknown
+  cookie?: string
+  /** По умолчанию — свой сайт, `null` — заголовка нет. */
+  origin?: string | null
+  headers?: Record<string, string>
+}
+
+export interface TestApp {
+  app: NestExpressApplication
+  database: TestDatabase
+  url: string
+  request: (path: string, options?: RequestOptions) => Promise<Response>
+  /** Создаёт администратора и возвращает его id. */
+  createAdmin: (credentials?: typeof CREDENTIALS) => Promise<string>
+  /** Входит с отдельного адреса, чтобы не расходовать чужой лимит, и возвращает cookie. */
+  login: (credentials?: typeof CREDENTIALS) => Promise<string>
+  close: () => Promise<void>
+}
+
+/** Значение cookie сессии в виде `имя=значение`: его шлют обратно в заголовке `Cookie`. */
+export const cookieOf = (response: Response): string => response.headers.getSetCookie().join('').split(';')[0]
+
+interface TestAppOptions extends Pick<ModuleMetadata, 'controllers'> {
+  cookieSecure?: boolean
+}
+
+/** Поднимает всё приложение на своей базе. */
+export const createTestApp = async ({ cookieSecure = false, controllers }: TestAppOptions = {}): Promise<TestApp> => {
+  const database = await createTestDatabase()
+  const config: AppConfig = {
+    databaseUrl: database.url,
+    port: 0,
+    sessionSecret: 'change-me-'.repeat(4),
+    cookieSecure,
+  }
+  const module = await Test.createTestingModule({ imports: [AppModule], controllers })
+    .overrideProvider(APP_CONFIG)
+    .useValue(config)
+    .compile()
+  const app = module.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] })
+
+  configureApp(app)
+  await app.listen(config.port, '127.0.0.1')
+
+  const url = await app.getUrl()
+
+  const request: TestApp['request'] = (path, { method, body, cookie, origin = url, headers } = {}) =>
+    fetch(`${url}${path}`, {
+      method,
+      headers: {
+        ...(origin === null ? {} : { Origin: origin }),
+        ...(cookie === undefined ? {} : { Cookie: cookie }),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+
+  return {
+    app,
+    database,
+    url,
+    request,
+    createAdmin: async ({ login, password } = CREDENTIALS) => {
+      const passwordHash = await new PasswordHasher().hash(password)
+      const [{ id }] = await database.db.insert(adminUsers).values({ login, passwordHash }).returning()
+
+      return id
+    },
+    login: async (credentials = CREDENTIALS) => {
+      const response = await request('/api/auth/login', {
+        method: 'POST',
+        body: credentials,
+        headers: { 'X-Forwarded-For': '192.0.2.1' },
+      })
+
+      if (response.status !== 200) throw new Error(`Login failed: ${response.status}`)
+
+      return cookieOf(response)
+    },
+    close: async () => {
+      await app.close()
+      await database.drop()
+    },
+  }
+}
