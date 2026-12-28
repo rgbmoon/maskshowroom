@@ -12,6 +12,8 @@ import { PasswordHasher } from '#src/auth/password-hasher'
 import { APP_CONFIG } from '#src/config/constants'
 import type { AppConfig } from '#src/config/types'
 import { adminUsers } from '#src/db/schema'
+import { CLOCK } from '#src/models/constants'
+import type { Clock } from '#src/models/types'
 import { configureApp } from '#src/utils'
 
 import { createTestDatabase } from './test-database'
@@ -21,6 +23,7 @@ export const CREDENTIALS = { login: 'admin', password: 'change-me-please' }
 
 interface RequestOptions {
   method?: string
+  /** Байты уходят как есть, остальное — как JSON. */
   body?: unknown
   cookie?: string
   /** По умолчанию — свой сайт, `null` — заголовка нет. */
@@ -32,6 +35,7 @@ export interface TestApp {
   app: NestExpressApplication
   database: TestDatabase
   url: string
+  storageDir: string
   request: (path: string, options?: RequestOptions) => Promise<Response>
   /** Создаёт администратора и возвращает его id. */
   createAdmin: (credentials?: typeof CREDENTIALS) => Promise<string>
@@ -47,6 +51,7 @@ interface TestAppOptions extends Pick<ModuleMetadata, 'controllers'> {
   cookieSecure?: boolean
   /** Замена проверки пароля: останавливает вход посередине. */
   hasher?: Pick<PasswordHasher, 'hash' | 'verify'>
+  now?: Clock
 }
 
 /** Поднимает всё приложение на своей базе. */
@@ -54,6 +59,7 @@ export const createTestApp = async ({
   cookieSecure = false,
   controllers,
   hasher = new PasswordHasher(),
+  now = Date.now,
 }: TestAppOptions = {}): Promise<TestApp> => {
   const database = await createTestDatabase()
   const config: AppConfig = {
@@ -68,6 +74,8 @@ export const createTestApp = async ({
     .useValue(config)
     .overrideProvider(PasswordHasher)
     .useValue(hasher)
+    .overrideProvider(CLOCK)
+    .useValue(now)
     .compile()
   const app = module.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] })
 
@@ -82,16 +90,17 @@ export const createTestApp = async ({
       headers: {
         ...(origin === null ? {} : { Origin: origin }),
         ...(cookie === undefined ? {} : { Cookie: cookie }),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || body instanceof Uint8Array ? {} : { 'Content-Type': 'application/json' }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body),
     })
 
   return {
     app,
     database,
     url,
+    storageDir: config.storageDir,
     request,
     createAdmin: async ({ login, password } = CREDENTIALS) => {
       const passwordHash = await new PasswordHasher().hash(password)
