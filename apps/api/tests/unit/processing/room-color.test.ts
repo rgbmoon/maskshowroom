@@ -102,6 +102,49 @@ describe('цвет комнаты: маска', () => {
   })
 })
 
+describe('цвет комнаты: неверные числа', () => {
+  const NEUTRAL = pickRoomColor([])
+
+  it('пропускает вершину с нечисловым цветом', async () => {
+    const vertexColor = (i: number): Triple => (i === 3 ? [NaN, 0, 0] : i === 9 ? [0, Infinity, 0] : linear(BLUE))
+    const mask = createMask({ vertexColor })
+    const byVertex = (await processModel(mask.build())).roomColor
+
+    const white = mask.addTexture(await createPng({ pixel: () => [255, 255, 255] }))
+    mask.json.materials[0] = texturedMaterial(white)
+    const byTexture = (await processModel(mask.build())).roomColor
+
+    for (const hex of [byVertex, byTexture]) {
+      expectAllowed(hex)
+      expect(hueGap(parse(hex).h, BLUE_HUE)).toBeLessThan(5)
+    }
+  })
+
+  it('без единого верного цвета берёт нейтральный', async () => {
+    expectAllowed(NEUTRAL)
+    expect(parse(NEUTRAL).c).toBeLessThan(0.02)
+    expect(await colorOf({ vertexColor: () => [NaN, NaN, NaN] })).toBe(NEUTRAL)
+  })
+
+  it.each([
+    [1e300, 0, 0],
+    [-3, 0.5, 0.5],
+    [1e300, 1e300, 1e300],
+  ])('множитель %d, %d, %d не ломает цвет', async (...factor) => {
+    const material = { pbrMetallicRoughness: { baseColorFactor: [...factor, 1] } }
+
+    expectAllowed(await colorOf({ material }))
+    expectAllowed(await colorOf({ material, vertexColor: () => [1e30, 1, 1] }))
+  })
+
+  it('принимает нормали с NaN: их пишут у вырожденных треугольников', async () => {
+    const mask = createMask(painted(RED))
+    mask.json.meshes[0].primitives[0].attributes.NORMAL = mask.addAccessor(new Float32Array(75).fill(NaN), 'VEC3')
+
+    expect(await processModel(mask.build())).toMatchObject({ roomColor: await colorOf(painted(RED)) })
+  })
+})
+
 describe('цвет комнаты: правило', () => {
   it('любой цвет приводит к разрешённому', () => {
     for (let r = 0; r <= 255; r += 51) {

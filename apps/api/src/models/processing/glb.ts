@@ -11,12 +11,12 @@ import {
   GLB_VERSION,
   JSON_MAX_BYTES,
 } from './constants'
-import type { GlbContent } from './types'
-import { corrupted } from './utils'
+import type { CheckOptions, GlbContent } from './types'
+import { corrupted, unsupported } from './utils'
 
 /** Проверяет контейнер GLB, от дешёвого к дорогому, и достаёт из него JSON и двоичную часть. */
-export const readGlb = (input: Uint8Array): GlbContent => {
-  if (input.byteLength > MODEL_MAX_BYTES) {
+export const readGlb = (input: Uint8Array, { limits }: CheckOptions = { limits: true }): GlbContent => {
+  if (limits && input.byteLength > MODEL_MAX_BYTES) {
     throw new DomainError(
       'payload_too_large',
       `The model is too large. The limit is ${MODEL_MAX_BYTES / 1024 / 1024} MB`
@@ -34,18 +34,32 @@ export const readGlb = (input: Uint8Array): GlbContent => {
   }
   if (view.getUint32(8, true) !== input.byteLength) throw corrupted('length mismatch')
 
-  const [json, ...rest] = readChunks(input, view)
+  const [json, bin] = readChunks(input, view)
 
   if (json?.type !== GLB_CHUNK.json) throw corrupted('no JSON chunk')
-  if (json.data.byteLength > JSON_MAX_BYTES) throw corrupted('JSON chunk is too large')
+  if (limits && json.data.byteLength > JSON_MAX_BYTES) throw corrupted('JSON chunk is too large')
 
   return {
     json: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json.data)) as unknown,
     // По спецификации двоичная часть может быть только второй, незнакомые части пропускаются
-    bin: rest[0]?.type === GLB_CHUNK.bin ? rest[0].data : undefined,
+    bin: bin?.type === GLB_CHUNK.bin ? bin.data : undefined,
   }
 }
 
+/**
+ * Нецветные текстуры сжимаются почти без потерь и могут стать тяжелее исходных JPEG. Загруженный файл предела не
+ * превышал, поэтому отказ говорит о текстурах, а не о размере загрузки.
+ */
+export const assertResultSize = (glb: Uint8Array): void => {
+  if (glb.byteLength > MODEL_MAX_BYTES) {
+    const [size, limit] = [glb.byteLength, MODEL_MAX_BYTES].map((bytes) => Math.ceil(bytes / 1024 / 1024))
+    throw unsupported(
+      `The model takes ${size} MB after processing, the limit is ${limit} MB. Use fewer or smaller textures`
+    )
+  }
+}
+
+/** Возвращает первые две части: остальные формату не нужны, у них проверяются только границы. */
 const readChunks = (input: Uint8Array, view: DataView): { type: number; data: Uint8Array }[] => {
   const chunks = []
   let offset = GLB_HEADER_BYTES
@@ -57,7 +71,7 @@ const readChunks = (input: Uint8Array, view: DataView): { type: number; data: Ui
     const end = start + view.getUint32(offset, true)
     if (end > input.byteLength) throw corrupted('chunk is cut')
 
-    chunks.push({ type: view.getUint32(offset + 4, true), data: input.subarray(start, end) })
+    if (chunks.length < 2) chunks.push({ type: view.getUint32(offset + 4, true), data: input.subarray(start, end) })
     offset = end
   }
 

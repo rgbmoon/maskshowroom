@@ -2,10 +2,11 @@ import { PropertyType } from '@gltf-transform/core'
 import { dedup } from '@gltf-transform/functions'
 
 import { DomainError } from '#src/domain-error'
+import { roomColorSchema } from '@maskshowroom/contracts/models'
 
 import { readDocument, writeDocument } from './document'
 import { compressGeometry, prepareGeometry } from './geometry'
-import { readGlb } from './glb'
+import { assertResultSize, readGlb } from './glb'
 import { parseGltf } from './parse-gltf'
 import { pickRoomColor } from './room-color'
 import { measureSurfaceColors } from './surface-colors'
@@ -33,14 +34,15 @@ const run = async (input: Uint8Array): Promise<ProcessedModel> => {
   await checkTextures(document)
   await document.transform(dedup({ propertyTypes: [PropertyType.TEXTURE] }))
 
-  const roomColor = pickRoomColor(await measureSurfaceColors(document))
+  const roomColor = roomColorSchema.parse(pickRoomColor(await measureSurfaceColors(document)))
 
   await compressTextures(document)
   await compressGeometry(document)
   const glb = await writeDocument(document)
 
-  // Результат проходит ту же проверку, что и загрузка: сломанный файл не должен дойти до посетителя
-  parseGltf(readGlb(glb))
+  assertResultSize(glb)
+  // Структура проверяется так же, как при загрузке: сломанный файл не должен дойти до посетителя
+  parseGltf(readGlb(glb, { limits: false }), { limits: false })
 
   return { glb, roomColor }
 }

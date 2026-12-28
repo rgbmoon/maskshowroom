@@ -28,6 +28,11 @@ export const TRIANGLES_MAX = 10_000_000
 /** Материалы сравниваются попарно. */
 export const MATERIALS_MAX = 256
 
+/** Время разбора скелетов растёт как квадрат их числа. */
+export const SKINS_MAX = 16
+/** Суставы всех скелетов вместе. */
+export const JOINTS_MAX = 1024
+
 export const IMAGES_MAX = 64
 /** Одна картинка: 8192 × 8192, около 270 МБ в памяти. */
 export const IMAGE_MAX_PIXELS = 8192 * 8192
@@ -62,6 +67,10 @@ export const DISCARDED_EXTENSIONS: ReadonlySet<string> = new Set(['KHR_lights_pu
 /** Без этих расширений модель показалась бы неверно, даже если файл называет их необязательными. */
 export const REJECTED_EXTENSIONS: ReadonlyMap<string, string> = new Map([
   ['KHR_draco_mesh_compression', 'The model uses Draco compression. Export it again without compression'],
+  [
+    'KHR_materials_pbrSpecularGlossiness',
+    'The model uses outdated specular-glossiness materials. Convert them to metallic-roughness and export again',
+  ],
   ['KHR_texture_basisu', 'The model uses KTX2 textures. Export it again with PNG or JPEG textures'],
   [
     'EXT_mesh_gpu_instancing',
@@ -70,6 +79,9 @@ export const REJECTED_EXTENSIONS: ReadonlyMap<string, string> = new Map([
 ])
 
 // ---------------------------------------------------------------------------------------------------------- сжатие
+
+/** Масштаб, который заменяет нулевой: с нулём матрицу узла не разложить, а на экране разницы нет. */
+export const MIN_SCALE = 1e-9
 
 export const TEXTURE_MAX_SIDE = 4096
 

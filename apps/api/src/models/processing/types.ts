@@ -1,5 +1,10 @@
 import type { JSONDocument } from '@gltf-transform/core'
 
+/** Пределы загрузки действуют на файл автора. Собственный результат проверяется без них: сжатие добавляет узлы. */
+export interface CheckOptions {
+  limits: boolean
+}
+
 /** Содержимое GLB до проверки: `json` ещё не проверен. */
 export interface GlbContent {
   json: unknown

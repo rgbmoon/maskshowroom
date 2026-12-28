@@ -1,4 +1,4 @@
-import type { Document, Material, Node, Primitive } from '@gltf-transform/core'
+import type { Accessor, Document, Material, Node, Primitive } from '@gltf-transform/core'
 
 import { srgbToLinear } from './color'
 import { readTexturePixels } from './textures'
@@ -49,21 +49,14 @@ const measurePrimitive = (
   const factor = material ? baseColorOf(material) : WHITE
   const total: MaterialArea = { area: 0, tint: [0, 0, 0] }
   const measureArea = createAreaMeter(node, position.getArray() as Float32Array)
-  const element: number[] = []
   const hasTexture = Boolean(material?.getBaseColorTexture())
 
   forEachTriangle(primitive, position, (a, b, c) => {
     const area = measureArea(a, b, c)
     if (!(area > 0 && area < Infinity)) return
 
-    let tint = WHITE
-    if (colors) {
-      tint = [0, 0, 0]
-      for (const vertex of [a, b, c]) {
-        colors.getElement(vertex, element)
-        for (let i = 0; i < 3; i++) tint[i] += element[i] / 3
-      }
-    }
+    const tint = colors ? averageColor(colors, [a, b, c]) : WHITE
+    if (!tint) return
 
     total.area += area
     for (let i = 0; i < 3; i++) total.tint[i] += tint[i] * area
@@ -76,6 +69,24 @@ const measurePrimitive = (
   } else if (!colors && total.area > 0) {
     addColor(histogram, factor, total.area)
   }
+}
+
+/** Средний цвет вершин. Нечисловые пропускает; не осталось ни одного — цвета нет. */
+const averageColor = (colors: Accessor, vertices: number[]): Triple | undefined => {
+  const element: number[] = []
+  let sum: Triple = [0, 0, 0]
+  let count = 0
+
+  for (const vertex of vertices) {
+    colors.getElement(vertex, element)
+    const [r, g, b] = element
+    if (![r, g, b].every(Number.isFinite)) continue
+
+    sum = add(sum, clampColor([r, g, b]))
+    count += 1
+  }
+
+  return count > 0 ? scale(sum, 1 / count) : undefined
 }
 
 const measureTexture = async (
@@ -121,8 +132,11 @@ const createAreaMeter = (node: Node, positions: Float32Array): ((a: number, b: n
 
 const baseColorOf = (material: Material): Triple => {
   const [r, g, b] = material.getBaseColorFactor()
-  return [r, g, b]
+  return clampColor([r, g, b])
 }
+
+/** Допустимые значения — от 0 до 1, но в файле бывают любые. */
+const clampColor = (color: Triple): Triple => color.map((value) => Math.min(1, Math.max(0, value))) as Triple
 
 /**
  * Складывает близкие цвета вместе: треугольников миллионы, а разных цветов нужны тысячи. Хранит сумму, а не сам цвет,

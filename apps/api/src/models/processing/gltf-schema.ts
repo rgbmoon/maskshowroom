@@ -26,10 +26,23 @@ const textureInfo = z.object({
     })
     .optional(),
 })
-const normalTextureInfo = textureInfo.extend({ scale: z.number().optional() })
+
+/**
+ * Номер развёртки из KHR_texture_transform главнее основного. Библиотека при чистке смотрит только на основной и удалила
+ * бы нужную развёртку, поэтому номер переезжает туда.
+ */
+const moveTexCoord = <T extends z.infer<typeof textureInfo>>(info: T): T => {
+  const transform = info.extensions?.KHR_texture_transform
+  if (transform?.texCoord === undefined) return info
+
+  const { texCoord, ...rest } = transform
+  return { ...info, texCoord, extensions: { KHR_texture_transform: rest } }
+}
 
 const factor = z.number().optional()
-const texture = textureInfo.optional()
+const texture = textureInfo.transform(moveTexCoord).optional()
+const normalTexture = textureInfo.extend({ scale: factor }).transform(moveTexCoord).optional()
+const occlusionTexture = textureInfo.extend({ strength: factor }).transform(moveTexCoord).optional()
 
 const materialExtensions = z.object({
   KHR_materials_anisotropy: z
@@ -41,7 +54,7 @@ const materialExtensions = z.object({
       clearcoatTexture: texture,
       clearcoatRoughnessFactor: factor,
       clearcoatRoughnessTexture: texture,
-      clearcoatNormalTexture: normalTextureInfo.optional(),
+      clearcoatNormalTexture: normalTexture,
     })
     .optional(),
   KHR_materials_dispersion: z.object({ dispersion: factor }).optional(),
@@ -95,8 +108,8 @@ const material = z.object({
       metallicRoughnessTexture: texture,
     })
     .optional(),
-  normalTexture: normalTextureInfo.optional(),
-  occlusionTexture: textureInfo.extend({ strength: factor }).optional(),
+  normalTexture,
+  occlusionTexture,
   emissiveTexture: texture,
   emissiveFactor: vec3.optional(),
   alphaMode: z.enum(['OPAQUE', 'MASK', 'BLEND']).optional(),
@@ -223,7 +236,8 @@ export const gltfSchema = z.object({
             indices: index.optional(),
             material: index.optional(),
             mode: z.literal([0, 1, 2, 3, 4, 5, 6]).default(4),
-            targets: z.array(attributes).optional(),
+            // Содержимое морф-форм не нужно: важно только, что они есть
+            targets: z.unknown().optional(),
           })
         ),
         weights: z.array(z.number()).optional(),

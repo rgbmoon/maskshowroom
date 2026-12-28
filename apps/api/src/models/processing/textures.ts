@@ -60,10 +60,9 @@ export const compressTextures = async (document: Document): Promise<void> => {
 const compressTexture = async (texture: Texture): Promise<void> => {
   const isColor = listTextureSlots(texture).every((slot) => COLOR_SLOT.test(slot))
   const usesAlpha = listTextureChannels(texture).includes(TextureChannel.A)
-  const image = await openTexture(texture, usesAlpha)
+  const image = await shrinkTexture(texture, usesAlpha)
 
   const webp = await image
-    .resize({ width: TEXTURE_MAX_SIDE, height: TEXTURE_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
     .webp({
       // `exact` сохраняет цвет под прозрачными точками: без него по краям выреза видна тёмная кайма
       exact: usesAlpha,
@@ -74,6 +73,20 @@ const compressTexture = async (texture: Texture): Promise<void> => {
     .toBuffer()
 
   texture.setImage(new Uint8Array(webp)).setMimeType('image/webp')
+}
+
+/** Уменьшает текстуру до предела. Цвет и альфу — порознь: иначе цвет под прозрачными точками стал бы чёрным. */
+const shrinkTexture = async (texture: Texture, usesAlpha: boolean): Promise<Sharp> => {
+  const image = sharp(imageOf(texture), DECODE_OPTIONS)
+  const { width, height, hasAlpha } = await image.metadata()
+  if (Math.max(width, height) <= TEXTURE_MAX_SIDE) return openTexture(texture, usesAlpha)
+
+  const size = { width: TEXTURE_MAX_SIDE, height: TEXTURE_MAX_SIDE, fit: 'inside' } as const
+  const color = (await openTexture(texture, false)).resize(size)
+  if (!usesAlpha || !hasAlpha) return color
+
+  const alpha = (await decode(image.extractChannel('alpha'))).resize(size).toColourspace('b-w')
+  return (await decode(color)).joinChannel(await alpha.png().toBuffer())
 }
 
 /** Уменьшенная копия текстуры для подсчёта цвета: RGBA, по байту на канал, sRGB. */
@@ -96,7 +109,12 @@ const openTexture = async (texture: Texture, usesAlpha: boolean): Promise<Sharp>
   const image = sharp(imageOf(texture), DECODE_OPTIONS)
   if (usesAlpha || !(await image.metadata()).hasAlpha) return image
 
-  const { data, info } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  return decode(image.removeAlpha())
+}
+
+/** Выполняет накопленные действия и начинает новый проход с готовых точек. */
+const decode = async (image: Sharp): Promise<Sharp> => {
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true })
   return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
 }
 

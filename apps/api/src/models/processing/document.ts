@@ -10,7 +10,7 @@ import type { ParsedModel } from './types'
 /** Читает проверенную модель. Адресов в ней уже нет, поэтому библиотеке нечего открывать. */
 export const readDocument = async (model: ParsedModel): Promise<Document> => (await createIo()).readJSON(model)
 
-/** Собирает GLB и убирает то, что библиотека дописывает от себя: своё название и имена форм. */
+/** Собирает GLB и убирает название библиотеки, которое она дописывает от себя. */
 export const writeDocument = async (document: Document): Promise<Uint8Array> => {
   await document.transform(unpartition())
 
@@ -18,7 +18,6 @@ export const writeDocument = async (document: Document): Promise<Uint8Array> => 
   const { json, resources } = await io.writeJSON(document, { format: Format.GLB })
 
   delete json.asset.generator
-  for (const mesh of json.meshes ?? []) delete mesh.extras
 
   return writeGlb(json, Object.values(resources)[0])
 }

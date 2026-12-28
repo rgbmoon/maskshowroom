@@ -30,6 +30,11 @@ const broken = (change: (json: GlbBuilder['json'], builder: GlbBuilder) => void)
   return builder.build()
 }
 
+const addSkins = (gltf: GlbBuilder['json'], builder: GlbBuilder, skins: number, joints: number): void => {
+  const inverseBindMatrices = builder.addAccessor(new Float32Array(joints * 16), 'MAT4')
+  gltf.skins = Array.from({ length: skins }, () => ({ joints: new Array<number>(joints).fill(0), inverseBindMatrices }))
+}
+
 const json = (value: unknown): Uint8Array => Buffer.from(JSON.stringify(value))
 const EMPTY = { asset: { version: '2.0' } }
 
@@ -144,6 +149,29 @@ const FILES: Record<string, [ErrorCode, () => Uint8Array]> = {
     () => broken((gltf) => gltf.images.push(...Array.from({ length: 65 }, () => ({ bufferView: 0 })))),
   ],
 
+  'действующая морф-форма': [
+    'model_unsupported',
+    () =>
+      broken((gltf) => {
+        gltf.meshes[0].primitives[0].targets = [{ POSITION: 0 }]
+        gltf.meshes[0].weights = [0.5]
+      }),
+  ],
+  'морф-форма, которую включает узел': [
+    'model_unsupported',
+    () =>
+      broken((gltf) => {
+        gltf.meshes[0].primitives[0].targets = [{ POSITION: 0 }]
+        gltf.nodes[0].weights = [0.5]
+      }),
+  ],
+  'слишком много скелетов': ['model_unsupported', () => broken((gltf, builder) => addSkins(gltf, builder, 17, 1))],
+  'слишком много суставов': ['model_unsupported', () => broken((gltf, builder) => addSkins(gltf, builder, 5, 205))],
+  'старые материалы specular-glossiness': [
+    'model_unsupported',
+    () => broken((gltf) => (gltf.extensionsUsed = ['KHR_materials_pbrSpecularGlossiness'])),
+  ],
+
   'цикл узлов': ['model_corrupted', () => broken((gltf) => gltf.nodes.push({ children: [2] }, { children: [1] }))],
   'узел — свой потомок': ['model_corrupted', () => broken((gltf) => (gltf.nodes[0].children = [0]))],
   'два родителя': [
@@ -208,6 +236,17 @@ describe('processModel: отказы', () => {
       code: 'model_unsupported',
       message: expect.stringContaining('too large') as string,
     })
+  })
+
+  it('подсказывает, что сделать с морф-формой и скелетом', async () => {
+    const morph = broken((gltf) => {
+      gltf.meshes[0].primitives[0].targets = [{ POSITION: 0 }]
+      gltf.meshes[0].weights = [0.5]
+    })
+    const skins = broken((gltf, builder) => addSkins(gltf, builder, 17, 1))
+
+    expect((await rejectionOf(morph)).message).toContain('Apply the shape keys')
+    expect((await rejectionOf(skins)).message).toContain('16')
   })
 
   it('подсказывает, что сделать с Draco и KTX2', async () => {

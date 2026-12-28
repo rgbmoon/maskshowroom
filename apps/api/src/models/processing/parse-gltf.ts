@@ -6,17 +6,20 @@ import {
   DISCARDED_EXTENSIONS,
   GEOMETRY_MAX_BYTES,
   IMAGES_MAX,
+  JOINTS_MAX,
   MATERIALS_MAX,
   NODE_DEPTH_MAX,
   NODES_MAX,
   PRIMITIVES_MAX,
   REJECTED_EXTENSIONS,
+  SKINS_MAX,
   SUPPORTED_EXTENSIONS,
   TRIANGLES_MAX,
 } from './constants'
 import { gltfSchema } from './gltf-schema'
 import type { Gltf } from './gltf-schema'
-import type { GlbContent, ParsedModel } from './types'
+import { withoutZeroScale } from './node-transform'
+import type { CheckOptions, GlbContent, ParsedModel } from './types'
 import { corrupted, countTriangles, unsupported, walkObjects } from './utils'
 
 type Accessor = Gltf['accessors'][number]
@@ -40,20 +43,25 @@ const ATTRIBUTE_TYPES: Record<string, readonly Accessor['type'][]> = {
  * Проверяет JSON модели и собирает из него новый, только с нужными полями. Библиотека получает уже безопасный документ:
  * все ссылки внутри массивов, размеры посчитаны, данные буферов и картинок лежат рядом.
  */
-export const parseGltf = ({ json, bin }: GlbContent): ParsedModel => {
+export const parseGltf = ({ json, bin }: GlbContent, { limits }: CheckOptions = { limits: true }): ParsedModel => {
   assertNoExternalReferences(json)
 
   const gltf = gltfSchema.parse(json)
   assertExtensions(gltf)
-  assertCounts(gltf)
+  if (limits) assertCounts(gltf)
 
   const buffers = readBuffers(gltf, bin)
   const viewSizes = checkBufferViews(gltf, buffers)
   const accessorSizes = checkAccessors(gltf, viewSizes)
-  checkMeshes(gltf, accessorSizes)
+  const primitivesSize = checkMeshes(gltf, accessorSizes)
   checkMaterials(gltf)
   checkSkins(gltf)
-  const sceneNodes = checkNodes(gltf)
+  const { roots, depth, triangles } = checkNodes(gltf)
+
+  if (limits) {
+    const geometrySize = Math.max(sum(viewSizes), sum(accessorSizes), primitivesSize)
+    assertSizes({ geometrySize, depth, triangles })
+  }
 
   const images = readImages(gltf, buffers)
   const extensionsUsed = listExtensions([gltf.bufferViews, gltf.materials])
@@ -69,7 +77,12 @@ export const parseGltf = ({ json, bin }: GlbContent): ParsedModel => {
     accessors: gltf.accessors.map(withSparseOffsets),
     images: images.map(({ mimeType }, i) => ({ uri: `__image-${i}`, mimeType })),
     textures: gltf.textures.map((texture) => ({ sampler: texture.sampler, source: sourceOf(texture) })),
-    scenes: [{ nodes: sceneNodes }],
+    // Морф-формы без действующего веса на форму не влияют, остальные отклонил `assertNoMorphs`
+    meshes: gltf.meshes.map(({ primitives }) => ({
+      primitives: primitives.map((primitive) => ({ ...primitive, targets: undefined })),
+    })),
+    nodes: gltf.nodes.map((node) => ({ ...withoutZeroScale(node), weights: undefined })),
+    scenes: [{ nodes: roots }],
     scene: 0,
   }
 
@@ -130,7 +143,8 @@ const listExtensions = (parts: unknown): string[] => {
 }
 
 const assertCounts = (gltf: Gltf): void => {
-  const primitives = gltf.meshes.reduce((sum, mesh) => sum + mesh.primitives.length, 0)
+  const primitives = sum(gltf.meshes.map((mesh) => mesh.primitives.length))
+  const joints = sum(gltf.skins.map((skin) => skin.joints.length))
 
   if (gltf.nodes.length > NODES_MAX) throw unsupported(`The model has too many objects. The limit is ${NODES_MAX}`)
   if (primitives > PRIMITIVES_MAX) throw unsupported(`The model has too many parts. The limit is ${PRIMITIVES_MAX}`)
@@ -138,6 +152,20 @@ const assertCounts = (gltf: Gltf): void => {
     throw unsupported(`The model has too many materials. The limit is ${MATERIALS_MAX}`)
   }
   if (gltf.images.length > IMAGES_MAX) throw unsupported(`The model has too many textures. The limit is ${IMAGES_MAX}`)
+  if (gltf.skins.length > SKINS_MAX) throw unsupported(`The model has too many armatures. The limit is ${SKINS_MAX}`)
+  if (joints > JOINTS_MAX) throw unsupported(`The model has too many bones. The limit is ${JOINTS_MAX}`)
+}
+
+const assertSizes = (size: { geometrySize: number; depth: number; triangles: number }): void => {
+  if (size.geometrySize > GEOMETRY_MAX_BYTES) {
+    throw unsupported('The model has too much geometry. Reduce the number of triangles')
+  }
+  if (size.depth > NODE_DEPTH_MAX) {
+    throw unsupported(`The objects are nested too deep. The limit is ${NODE_DEPTH_MAX} levels`)
+  }
+  if (size.triangles > TRIANGLES_MAX) {
+    throw unsupported(`The model has too many triangles. The limit is ${TRIANGLES_MAX}`)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------- двоичные данные
@@ -224,7 +252,7 @@ const checkAccessors = (gltf: Gltf, viewSizes: number[]): number[] => {
     }
   }
 
-  const sizes = gltf.accessors.map(({ bufferView, byteOffset = 0, componentType, count, type, sparse }) => {
+  return gltf.accessors.map(({ bufferView, byteOffset = 0, componentType, count, type, sparse }) => {
     const elementBytes = TYPE_SIZE[type] * COMPONENT_BYTES[componentType]
 
     if (bufferView !== undefined) assertFits(bufferView, byteOffset, count, elementBytes)
@@ -237,11 +265,6 @@ const checkAccessors = (gltf: Gltf, viewSizes: number[]): number[] => {
 
     return count * elementBytes
   })
-
-  assertGeometrySize(sum(viewSizes))
-  assertGeometrySize(sum(sizes))
-
-  return sizes
 }
 
 /** Без явного смещения библиотека берёт для разреженных данных смещение самого массива. */
@@ -259,7 +282,8 @@ const withSparseOffsets = (accessor: Accessor): Accessor => {
   }
 }
 
-const checkMeshes = (gltf: Gltf, accessorSizes: number[]): void => {
+/** Возвращает размер данных всех примитивов. Общий массив входит в него столько раз, сколько на него ссылаются. */
+const checkMeshes = (gltf: Gltf, accessorSizes: number[]): number => {
   let bytes = 0
 
   for (const primitive of gltf.meshes.flatMap((mesh) => mesh.primitives)) {
@@ -268,12 +292,6 @@ const checkMeshes = (gltf: Gltf, accessorSizes: number[]): void => {
     const { count } = at(gltf.accessors, position)
 
     for (const [name, index] of Object.entries(primitive.attributes)) checkAttribute(gltf, name, index, count)
-    for (const target of primitive.targets ?? []) {
-      // Смещение касательной — три числа: знак четвёртого не меняется
-      for (const [name, index] of Object.entries(target)) {
-        checkAttribute(gltf, name === 'TANGENT' ? 'NORMAL' : name, index, count)
-      }
-    }
 
     if (primitive.indices !== undefined) {
       const { type, componentType } = at(gltf.accessors, primitive.indices)
@@ -284,7 +302,7 @@ const checkMeshes = (gltf: Gltf, accessorSizes: number[]): void => {
     bytes += sum(listAccessors(primitive).map((index) => accessorSizes[index]))
   }
 
-  assertGeometrySize(bytes)
+  return bytes
 }
 
 const checkAttribute = (gltf: Gltf, name: string, index: number, count: number): void => {
@@ -299,14 +317,10 @@ const checkAttribute = (gltf: Gltf, name: string, index: number, count: number):
   }
 }
 
-const listAccessors = ({ attributes, indices, targets = [] }: Primitive): number[] => [
-  ...[attributes, ...targets].flatMap((set) => Object.values(set)),
+const listAccessors = ({ attributes, indices }: Primitive): number[] => [
+  ...Object.values(attributes),
   ...(indices === undefined ? [] : [indices]),
 ]
-
-const assertGeometrySize = (bytes: number): void => {
-  if (bytes > GEOMETRY_MAX_BYTES) throw unsupported('The model has too much geometry. Reduce the number of triangles')
-}
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 
@@ -342,8 +356,8 @@ const checkSkins = (gltf: Gltf): void => {
   }
 }
 
-/** Проверяет, что узлы образуют деревья, и возвращает корни сцены, которую показывает сайт. */
-const checkNodes = (gltf: Gltf): number[] => {
+/** Проверяет, что узлы образуют деревья, и измеряет сцену, которую показывает сайт. */
+const checkNodes = (gltf: Gltf): { roots: number[]; depth: number; triangles: number } => {
   const { nodes, scenes } = gltf
   const hasParent = new Set<number>()
 
@@ -359,43 +373,56 @@ const checkNodes = (gltf: Gltf): number[] => {
   }
 
   // Родитель у каждого узла один, поэтому узлы, до которых не дойти от корней, замкнуты в цикл
-  const roots = nodes.map((_, i) => i).filter((i) => !hasParent.has(i))
-  if (visitTree(gltf, roots).nodes !== nodes.length) throw corrupted('nodes form a cycle')
+  const treeRoots = nodes.map((_, i) => i).filter((i) => !hasParent.has(i))
+  const { visited, depth } = visitTree(gltf, treeRoots)
+  if (visited.length !== nodes.length) throw corrupted('nodes form a cycle')
 
-  const sceneRoots = scenes.length > 0 ? [...new Set(at(scenes, gltf.scene).nodes)] : []
-  if (sceneRoots.some((i) => i >= nodes.length || hasParent.has(i))) throw corrupted('wrong scene nodes')
+  const roots = scenes.length > 0 ? [...new Set(at(scenes, gltf.scene).nodes)] : []
+  if (roots.some((i) => i >= nodes.length || hasParent.has(i))) throw corrupted('wrong scene nodes')
 
-  const { triangles } = visitTree(gltf, sceneRoots)
+  const sceneNodes = visitTree(gltf, roots).visited.map((i) => nodes[i])
+  assertNoMorphs(gltf, sceneNodes)
+
+  const meshTriangles = gltf.meshes.map((mesh) => countMeshTriangles(gltf, mesh))
+  const triangles = sum(sceneNodes.map(({ mesh }) => (mesh === undefined ? 0 : meshTriangles[mesh])))
   if (triangles === 0) throw unsupported('The model has no surface to show: there are no triangles in the scene')
-  if (triangles > TRIANGLES_MAX) throw unsupported(`The model has too many triangles. The limit is ${TRIANGLES_MAX}`)
 
-  return sceneRoots
+  return { roots, depth, triangles }
 }
 
-const visitTree = (gltf: Gltf, roots: number[]): { nodes: number; triangles: number } => {
-  let nodes = 0
-  let triangles = 0
+const visitTree = (gltf: Gltf, roots: number[]): { visited: number[]; depth: number } => {
+  const visited: number[] = []
   let level = roots
+  let depth = 0
 
-  for (let depth = 0; level.length > 0; depth++) {
-    if (depth === NODE_DEPTH_MAX) {
-      throw unsupported(`The objects are nested too deep. The limit is ${NODE_DEPTH_MAX} levels`)
-    }
-
-    nodes += level.length
-    for (const i of level) {
-      const { mesh } = gltf.nodes[i]
-      if (mesh !== undefined) triangles += countMeshTriangles(gltf, mesh)
-    }
+  while (level.length > 0) {
+    for (const i of level) visited.push(i)
     level = level.flatMap((i) => gltf.nodes[i].children ?? [])
+    depth += 1
   }
 
-  return { nodes, triangles }
+  return { visited, depth }
 }
 
-const countMeshTriangles = (gltf: Gltf, mesh: number): number =>
+/**
+ * Морф-формы сайт не двигает, поэтому в результат они не попадают. При нулевых весах форма от этого не меняется, а с
+ * действующим маска показалась бы не такой, какой её видит автор.
+ */
+const assertNoMorphs = (gltf: Gltf, sceneNodes: Gltf['nodes']): void => {
+  for (const { mesh: index, weights } of sceneNodes) {
+    if (index === undefined) continue
+
+    const mesh = gltf.meshes[index]
+    const isActive = (weights ?? mesh.weights ?? []).some((weight) => weight !== 0)
+    if (isActive && mesh.primitives.some(({ targets }) => targets !== undefined)) {
+      throw unsupported('The model uses shape keys. Apply the shape keys and export again')
+    }
+  }
+}
+
+const countMeshTriangles = (gltf: Gltf, { primitives }: Gltf['meshes'][number]): number =>
   sum(
-    gltf.meshes[mesh].primitives.map(({ mode, indices, attributes }) =>
+    primitives.map(({ mode, indices, attributes }) =>
       countTriangles(mode, gltf.accessors[indices ?? attributes.POSITION].count)
     )
   )

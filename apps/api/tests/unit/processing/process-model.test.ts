@@ -6,7 +6,7 @@ import { processModel } from '#src/models/processing/process-model'
 
 import { GlbBuilder, unpackGlb } from '../../fixtures/glb'
 import { createPng, solid } from '../../fixtures/images'
-import { addPart, createMask, texturedMaterial } from '../../fixtures/masks'
+import { addPart, createMask, createSurface, texturedMaterial } from '../../fixtures/masks'
 import { listTriangles, readModel } from '../../fixtures/read-model'
 
 const distance = (a: vec3, b: vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -121,7 +121,7 @@ describe('processModel: геометрия', () => {
     await expectSameShape(source, (await processModel(source)).glb, 1e-4)
   })
 
-  it('сохраняет скелет и формы', async () => {
+  it('сохраняет скелет', async () => {
     const mask = createMask({ cells: 1 })
     const [primitive] = mask.json.meshes[0].primitives
     primitive.attributes.JOINTS_0 = mask.addAccessor(new Uint8Array(16), 'VEC4')
@@ -129,7 +129,6 @@ describe('processModel: геометрия', () => {
       Float32Array.from({ length: 16 }, (_, i) => +(i % 4 === 0)),
       'VEC4'
     )
-    primitive.targets = [{ POSITION: mask.addAccessor(new Float32Array(12).fill(0.1), 'VEC3') }]
     const identity = Float32Array.from({ length: 16 }, (_, i) => +(i % 5 === 0))
     mask.json.skins = [{ joints: [1], inverseBindMatrices: mask.addAccessor(identity, 'MAT4') }]
     mask.json.nodes[0].skin = 0
@@ -139,7 +138,63 @@ describe('processModel: геометрия', () => {
     const { json } = unpackGlb((await processModel(mask.build())).glb)
 
     expect(json.skins?.[0].joints).toHaveLength(1)
-    expect(json.meshes?.[0].primitives[0].targets).toHaveLength(1)
+    expect(Object.keys(json.meshes?.[0].primitives[0].attributes ?? {})).toEqual(
+      expect.arrayContaining(['JOINTS_0', 'WEIGHTS_0'])
+    )
+  })
+
+  it('убирает неподвижные морф-формы, сколько бы их ни было', async () => {
+    const plain = createMask().build()
+    const mask = createMask()
+    const target = { POSITION: mask.addAccessor(new Float32Array(75).fill(0.1), 'VEC3') }
+    mask.json.meshes[0].primitives[0].targets = new Array<typeof target>(5000).fill(target)
+    // Вес узла главнее веса меша
+    mask.json.meshes[0].weights = [1]
+    mask.json.nodes[0].weights = [0]
+    // В сцене этого узла нет, поэтому его веса ни на что не влияют
+    mask.json.nodes.push({ mesh: 0 })
+
+    const { glb } = await processModel(mask.build())
+
+    expect(JSON.stringify(unpackGlb(glb).json)).not.toMatch(/"(targets|weights|extras)"/)
+    await expectSameShape(plain, glb, quantizationError(1))
+  })
+
+  it.each([
+    ['все оси', [0, 0, 0]],
+    ['одна ось', [1, 1, 0]],
+    ['две оси', [0, 0, 1]],
+  ])('понимает нулевой масштаб в матрице узла: %s', async (_, [sx, sy, sz]) => {
+    // Поворот вокруг Y, синус 0,96 и косинус 0,28, и сдвиг: спрятанная часть не должна попасть в начало координат
+    const matrix = [0.28 * sx, 0, -0.96 * sx, 0, 0, sy, 0, 0, 0.96 * sz, 0, 0.28 * sz, 0, 5, 6, 7, 1]
+    const mask = createMask({}, {})
+    mask.json.nodes[1].matrix = matrix
+    const { position } = createSurface(4)
+    const expected = Array.from({ length: position.length / 3 }, (__, i): vec3 => {
+      const [x, y, z] = position.subarray(i * 3)
+      return [0, 1, 2].map(
+        (row) => matrix[row] * x + matrix[4 + row] * y + matrix[8 + row] * z + matrix[12 + row]
+      ) as vec3
+    })
+
+    const document = await readModel((await processModel(mask.build())).glb)
+    const points = listTriangles(document)
+      .flat()
+      .filter(([x]) => x > 2)
+
+    expect(points).toHaveLength(32 * 3)
+    for (const point of expected) expect(Math.min(...points.map((other) => distance(point, other)))).toBeLessThan(1e-4)
+    for (const point of points) expect(Math.min(...expected.map((other) => distance(point, other)))).toBeLessThan(1e-4)
+  })
+
+  it('не применяет к результату пределы загрузки: узлов становится больше', async () => {
+    const wide = createMask({ cells: 1 })
+    wide.json.nodes = Array.from({ length: 4000 }, (_, i) =>
+      i < 2000 ? { mesh: 0, children: [i + 2000] } : { mesh: 0 }
+    )
+    wide.json.scenes = [{ nodes: Array.from({ length: 2000 }, (_, i) => i) }]
+
+    expect(unpackGlb((await processModel(wide.build())).glb).json.nodes).toHaveLength(6000)
   })
 
   it('объединяет повторы и убирает то, чего нет в сцене', async () => {
@@ -241,6 +296,20 @@ describe('processModel: текстуры', () => {
     expect(data[12 * 4 + 2]).toBeGreaterThan(180)
   })
 
+  it('уменьшает прозрачную текстуру, не смешивая цвет с альфой', async () => {
+    const mask = createMask()
+    const pixel = (x: number): number[] => [200, 40, 40, x < 2050 ? 0 : 255]
+    const png = await createPng({ width: 4100, height: 2, pixel })
+    mask.json.materials[0] = { ...texturedMaterial(mask.addTexture(png)), alphaMode: 'BLEND' }
+
+    const { data, channels, width } = await pixelsOf(imagesOf((await processModel(mask.build())).glb)[0].bytes)
+    const reds = Array.from({ length: width }, (_, x) => data[x * channels])
+
+    expect({ channels, width }).toEqual({ channels: 4, width: 4096 })
+    expect([data[3], data[(width - 1) * 4 + 3]]).toEqual([0, 255])
+    expect(Math.min(...reds)).toBeGreaterThan(190)
+  })
+
   it('не поворачивает картинку по EXIF', async () => {
     const png = await createPng({ width: 16, height: 8, pixel: () => [200, 40, 40] })
     const rotated = await sharp(png).withMetadata({ orientation: 6 }).jpeg().toBuffer()
@@ -301,5 +370,45 @@ describe('processModel: материалы', () => {
       KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatRoughnessTexture: { index: 0 } },
       KHR_materials_ior: { ior: 1.6 },
     })
+  })
+  it('сохраняет развёртку, которую выбирает KHR_texture_transform', async () => {
+    const mask = createMask()
+    mask.json.meshes[0].primitives[0].attributes.TEXCOORD_1 = mask.addAccessor(new Float32Array(50).fill(0.25), 'VEC2')
+    mask.json.materials[0] = {
+      pbrMetallicRoughness: {
+        baseColorTexture: {
+          index: mask.addTexture(await createPng(solid([200, 40, 40]))),
+          texCoord: 0,
+          extensions: { KHR_texture_transform: { scale: [2, 2], texCoord: 1 } },
+        },
+      },
+    }
+    mask.json.extensionsUsed = ['KHR_texture_transform']
+
+    const { glb } = await processModel(mask.build())
+    const info = unpackGlb(glb).json.materials?.[0].pbrMetallicRoughness?.baseColorTexture
+    const [primitive] = (await readModel(glb)).getRoot().listMeshes()[0].listPrimitives()
+    const uv = primitive.getAttribute(`TEXCOORD_${info?.texCoord ?? 0}`)
+
+    expect(info?.extensions).toEqual({ KHR_texture_transform: { scale: [2, 2] } })
+    expect(uv?.getElement(7, [])).toEqual([expect.closeTo(0.25, 4), expect.closeTo(0.25, 4)])
+  })
+
+  it('сохраняет касательные и развёртку анизотропному материалу без текстур', async () => {
+    const mask = createMask({ material: { extensions: { KHR_materials_anisotropy: { anisotropyStrength: 0.8 } } } })
+    mask.json.meshes[0].primitives[0].attributes.TANGENT = mask.addAccessor(
+      Float32Array.from({ length: 100 }, (_, i) => +(i % 4 === 0 || i % 4 === 3)),
+      'VEC4'
+    )
+    mask.json.extensionsUsed = ['KHR_materials_anisotropy']
+
+    const { json } = unpackGlb((await processModel(mask.build())).glb)
+
+    expect(Object.keys(json.meshes?.[0].primitives[0].attributes ?? {}).sort()).toEqual([
+      'NORMAL',
+      'POSITION',
+      'TANGENT',
+      'TEXCOORD_0',
+    ])
   })
 })

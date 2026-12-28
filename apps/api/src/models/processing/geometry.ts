@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { PropertyType } from '@gltf-transform/core'
-import type { Accessor, Document, Node, vec3 } from '@gltf-transform/core'
+import type { Accessor, Document, Node } from '@gltf-transform/core'
 import { EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { dedup, dequantize, prune, quantize, reorder, weld } from '@gltf-transform/functions'
 import { MeshoptEncoder } from 'meshoptimizer'
@@ -9,19 +9,15 @@ import { MeshoptEncoder } from 'meshoptimizer'
 import { VERTEX_BITS } from './constants'
 import { corrupted, unsupported } from './utils'
 
-/** Масштаб ноль, которым прячут объекты, ломает разложение матрицы узла. Такой масштаб на экране неотличим от нуля. */
-const MIN_SCALE = 1e-9
-
 /** Приводит документ к виду, с которым работают остальные шаги: координаты — числа с плавающей точкой, лишнего нет. */
 export const prepareGeometry = async (document: Document): Promise<void> => {
   removeHiddenNodes(document)
 
-  for (const node of document.getRoot().listNodes()) {
-    node.setScale(node.getScale().map((value) => (Math.abs(value) < MIN_SCALE ? MIN_SCALE : value)) as vec3)
-  }
-
   // Квантование рассчитано на обычные координаты: уже сжатые оно сдвинуло бы
-  await document.transform(dequantize({ pattern: /^POSITION$/ }), prune({ keepSolidTextures: true }))
+  await document.transform(
+    dequantize({ pattern: /^POSITION$/ }),
+    prune({ keepSolidTextures: true, keepAttributes: hasAnisotropy(document) })
+  )
   checkVertices(document)
 }
 
@@ -51,6 +47,13 @@ export const compressGeometry = async (document: Document): Promise<void> => {
     .setRequired(true)
     .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE })
 }
+
+/** Анизотропия и без текстур берёт направление из касательных или развёртки, а чистка считает их лишними. */
+const hasAnisotropy = (document: Document): boolean =>
+  document
+    .getRoot()
+    .listMaterials()
+    .some((material) => material.getExtension('KHR_materials_anisotropy'))
 
 /** Убирает узлы, которых нет в показываемой сцене: посетителю незачем получать спрятанные части. */
 const removeHiddenNodes = (document: Document): void => {
@@ -128,11 +131,9 @@ const dedupAccessors = (document: Document): void => {
     const indices = primitive.getIndices()
     if (indices) primitive.setIndices(canonical(indices, 'index'))
 
-    for (const owner of [primitive, ...primitive.listTargets()]) {
-      for (const semantic of owner.listSemantics()) {
-        const attribute = owner.getAttribute(semantic)
-        if (attribute) owner.setAttribute(semantic, canonical(attribute, 'vertex'))
-      }
+    for (const semantic of primitive.listSemantics()) {
+      const attribute = primitive.getAttribute(semantic)
+      if (attribute) primitive.setAttribute(semantic, canonical(attribute, 'vertex'))
     }
   }
 }
