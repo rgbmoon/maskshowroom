@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common'
+import { Body, Controller, Get, Logger, Post } from '@nestjs/common'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Test } from '@nestjs/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -19,6 +19,11 @@ class ProbeController {
   @Get('crash')
   crash(): never {
     throw new Error('password=change-me')
+  }
+
+  @Get('query')
+  query(): never {
+    throw new Error('Failed query, params: private title', { cause: new Error('connection lost') })
   }
 
   @Post()
@@ -64,6 +69,21 @@ describe('ошибки API', () => {
       status: 500,
       error: { code: 'internal', message: 'Something went wrong' },
     })
+  })
+
+  it('в лог идёт причина сбоя, а не параметры запроса к базе', async () => {
+    const lines: string[] = []
+
+    Logger.overrideLogger({ log: () => {}, warn: () => {}, error: (message: unknown) => lines.push(String(message)) })
+
+    try {
+      expect((await request('/api/probe/query')).status).toBe(500)
+    } finally {
+      Logger.overrideLogger(false)
+    }
+
+    expect(lines.join()).toContain('connection lost')
+    expect(lines.join()).not.toContain('private title')
   })
 
   it('неизвестный путь отвечает по контракту', async () => {

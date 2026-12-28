@@ -1,10 +1,10 @@
 import { z } from 'zod'
 
 import { TITLE_MAX_LENGTH } from '#src/constants'
-import { idSchema } from '#src/ids'
+import { idSchema, printableSchema } from '#src/ids'
 import { modelLinkSchema, roomColorSchema } from '#src/models'
 
-const titleSchema = z.string().trim().min(1).max(TITLE_MAX_LENGTH)
+const titleSchema = printableSchema.trim().min(1).max(TITLE_MAX_LENGTH)
 
 /** Маска в каталоге. Ссылки на модель здесь нет: каталог целиком не должен раздавать все модели разом. */
 export const showroomSummarySchema = z.object({

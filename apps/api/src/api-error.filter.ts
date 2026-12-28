@@ -17,7 +17,10 @@ export class ApiErrorFilter implements ExceptionFilter {
     const { status, body } = this.describe(error)
 
     if (status >= 500) {
-      this.logger.error(error instanceof Error ? (error.stack ?? error.message) : 'Unknown error')
+      // Обёртка Drizzle печатает параметры запроса, а в логах их быть не должно: пишем только её причину
+      const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error
+
+      this.logger.error(reason instanceof Error ? (reason.stack ?? reason.message) : 'Unknown error')
     }
 
     // Файл уже отдаётся: код ответа не поменять, обрыв покажет клиенту, что он неполный

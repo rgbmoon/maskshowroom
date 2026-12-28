@@ -6,7 +6,13 @@ export default defineConfig({
   plugins: [react()],
   server: {
     // Веб и API живут на одном адресе, как и на сервере; в Compose адрес API приходит из окружения
-    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000' },
+    proxy: {
+      '/api': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
+        // Host остаётся адресом сайта: API сверяет с ним Origin и чужие запросы отклоняет
+        changeOrigin: false,
+      },
+    },
   },
   test: {
     name: 'web',

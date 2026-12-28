@@ -1,8 +1,10 @@
 import { z } from 'zod'
 
+import { printableSchema } from '#src/ids'
+
 /** `POST /api/auth/login`. Пределы длины не дают считать argon2 от огромной строки. */
 export const loginRequestSchema = z.strictObject({
-  login: z.string().trim().min(1).max(64),
+  login: printableSchema.trim().min(1).max(64),
   password: z.string().min(1).max(256),
 })
 

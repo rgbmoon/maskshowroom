@@ -16,6 +16,7 @@ describe('создание шоурума', () => {
     ['пустое название', { title: '   ', modelId: MODEL_ID }],
     ['слишком длинное название', { title: 'a'.repeat(TITLE_MAX_LENGTH + 1), modelId: MODEL_ID }],
     ['нет модели', { title: 'Mask' }],
+    ['NUL в названии', { title: 'Mask\0', modelId: MODEL_ID }],
     ['чужое поле', { title: 'Mask', modelId: MODEL_ID, createdAt: '2026-01-01T00:00:00.000Z' }],
   ])('отклоняет: %s', (_name, body) => {
     expect(createShowroomRequestSchema.safeParse(body).success).toBe(false)
