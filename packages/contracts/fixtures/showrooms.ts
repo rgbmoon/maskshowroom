@@ -1,0 +1,45 @@
+import type { ModelLink, UploadedModel, UploadedPreview } from '#src/models'
+import type { AdminShowroom, AdminShowroomList, Showroom, ShowroomList } from '#src/showrooms'
+
+const CREATED_AT = '2026-01-10T12:00:00.000Z'
+const UPDATED_AT = '2026-01-11T12:00:00.000Z'
+
+const PREVIEW_URL = `/api/previews/${'a'.repeat(64)}`
+
+/** Срок далеко впереди: тест не зависит от часов. */
+export const MODEL_LINK_FIXTURE: ModelLink = {
+  url: `/api/models/${'b'.repeat(64)}?expires=4102444800&signature=${'c'.repeat(43)}`,
+  expiresAt: '2100-01-01T00:00:00.000Z',
+  sizeBytes: 1_048_576,
+}
+
+/** Вторая маска без миниатюры: каталог обязан показать и такую. */
+export const SHOWROOM_LIST_FIXTURE: ShowroomList = {
+  items: [
+    { id: '11111111-1111-4111-8111-111111111111', title: 'Test mask one', previewUrl: PREVIEW_URL },
+    { id: '22222222-2222-4222-8222-222222222222', title: 'Test mask two', previewUrl: null },
+  ],
+}
+
+export const SHOWROOM_FIXTURE: Showroom = { ...SHOWROOM_LIST_FIXTURE.items[0], model: MODEL_LINK_FIXTURE }
+
+export const ADMIN_SHOWROOM_LIST_FIXTURE: AdminShowroomList = {
+  items: SHOWROOM_LIST_FIXTURE.items.map((item, index) => ({
+    ...item,
+    modelId: `${String(index + 3).repeat(8)}-3333-4333-8333-333333333333`,
+    createdAt: CREATED_AT,
+    updatedAt: UPDATED_AT,
+  })),
+}
+
+export const ADMIN_SHOWROOM_FIXTURE: AdminShowroom = {
+  ...ADMIN_SHOWROOM_LIST_FIXTURE.items[0],
+  model: MODEL_LINK_FIXTURE,
+}
+
+export const UPLOADED_MODEL_FIXTURE: UploadedModel = {
+  id: ADMIN_SHOWROOM_FIXTURE.modelId,
+  model: MODEL_LINK_FIXTURE,
+}
+
+export const UPLOADED_PREVIEW_FIXTURE: UploadedPreview = { previewUrl: PREVIEW_URL }

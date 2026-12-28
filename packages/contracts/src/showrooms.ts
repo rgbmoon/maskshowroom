@@ -1,0 +1,55 @@
+import { z } from 'zod'
+
+import { TITLE_MAX_LENGTH } from '#src/constants'
+import { idSchema } from '#src/ids'
+import { modelLinkSchema } from '#src/models'
+
+const titleSchema = z.string().trim().min(1).max(TITLE_MAX_LENGTH)
+
+/** Маска в каталоге. Ссылки на модель здесь нет: каталог целиком не должен раздавать все модели разом. */
+export const showroomSummarySchema = z.object({
+  id: idSchema,
+  title: z.string(),
+  /** `null`, пока миниатюру не сняли. */
+  previewUrl: z.string().nullable(),
+})
+
+export type ShowroomSummary = z.infer<typeof showroomSummarySchema>
+
+/** Ответ `GET /api/showrooms`. */
+export const showroomListSchema = z.object({ items: z.array(showroomSummarySchema) })
+export type ShowroomList = z.infer<typeof showroomListSchema>
+
+/** Ответ `GET /api/showrooms/:id`. */
+export const showroomSchema = showroomSummarySchema.extend({ model: modelLinkSchema })
+export type Showroom = z.infer<typeof showroomSchema>
+
+/** Запись в списке админ-панели. */
+export const adminShowroomSummarySchema = showroomSummarySchema.extend({
+  modelId: idSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+})
+
+export type AdminShowroomSummary = z.infer<typeof adminShowroomSummarySchema>
+
+/** Ответ `GET /api/admin/showrooms`. */
+export const adminShowroomListSchema = z.object({ items: z.array(adminShowroomSummarySchema) })
+export type AdminShowroomList = z.infer<typeof adminShowroomListSchema>
+
+/** Ответ `GET`, `PATCH /api/admin/showrooms/:id` и `POST /api/admin/showrooms`. */
+export const adminShowroomSchema = adminShowroomSummarySchema.extend({ model: modelLinkSchema })
+export type AdminShowroom = z.infer<typeof adminShowroomSchema>
+
+export const createShowroomRequestSchema = z.strictObject({
+  title: titleSchema,
+  modelId: idSchema,
+})
+
+export type CreateShowroomRequest = z.infer<typeof createShowroomRequestSchema>
+
+export const updateShowroomRequestSchema = createShowroomRequestSchema
+  .partial()
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined), 'Nothing to update')
+
+export type UpdateShowroomRequest = z.infer<typeof updateShowroomRequestSchema>

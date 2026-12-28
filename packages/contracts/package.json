@@ -1,0 +1,22 @@
+{
+  "name": "@maskshowroom/contracts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "imports": {
+    "#src/*": "./src/*.ts",
+    "#fixtures/*": "./fixtures/*.ts"
+  },
+  "exports": {
+    "./fixtures/*": "./fixtures/*.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
