@@ -45,6 +45,8 @@ services:
     environment:
       <<: *api-environment
       PORT: 3000
+      # Пустой секрет API не принимает: на сервере он задаётся в .env, локально — в compose.override.yaml
+      SESSION_SECRET: ${SESSION_SECRET:-}
     depends_on:
       db:
         condition: service_healthy

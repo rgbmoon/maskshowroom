@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { TITLE_MAX_LENGTH } from '#src/constants'
 import { idSchema } from '#src/ids'
-import { modelLinkSchema } from '#src/models'
+import { modelLinkSchema, roomColorSchema } from '#src/models'
 
 const titleSchema = z.string().trim().min(1).max(TITLE_MAX_LENGTH)
 
@@ -12,6 +12,8 @@ export const showroomSummarySchema = z.object({
   title: z.string(),
   /** `null`, пока миниатюру не сняли. */
   previewUrl: z.string().nullable(),
+  /** Плитка каталога красится сразу, не дожидаясь миниатюры и модели. */
+  roomColor: roomColorSchema,
 })
 
 export type ShowroomSummary = z.infer<typeof showroomSummarySchema>

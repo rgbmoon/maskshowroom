@@ -17,6 +17,10 @@ services:
     image: ${COMPOSE_PROJECT_NAME}-api-dev
     build:
       target: dev
+    environment:
+      # Только для этого компьютера: сайт открыт по HTTP на 127.0.0.1
+      SESSION_SECRET: change-me-local-development-only-secret
+      COOKIE_SECURE: 'false'
     volumes: *api-sources
 
   web:

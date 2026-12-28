@@ -8,6 +8,8 @@ export const models = pgTable('models', {
   sha256: text('sha256').notNull().unique(),
   sizeBytes: integer('size_bytes').notNull(),
   previewSha256: text('preview_sha256'),
+  /** Цвет комнаты вокруг маски, `#rrggbb`. */
+  roomColor: text('room_color').notNull(),
   createdAt: createdAt(),
 })
 

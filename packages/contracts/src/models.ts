@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 import { idSchema, sha256Schema } from '#src/ids'
 
+/** Цвет комнаты вокруг маски, `#rrggbb`. Сервер считает его по текстурам модели при загрузке. */
+export const roomColorSchema = z.string().regex(/^#[\da-f]{6}$/)
+
 /** Временная ссылка на GLB: после `expiresAt` сервер отвечает 403. */
 export const modelLinkSchema = z.object({
   url: z.string().min(1),
@@ -29,6 +32,7 @@ export type ModelLinkQuery = z.infer<typeof modelLinkQuerySchema>
 /** Ответ `POST /api/admin/models`: ссылка нужна панели для предпросмотра до сохранения шоурума. */
 export const uploadedModelSchema = z.object({
   id: idSchema,
+  roomColor: roomColorSchema,
   model: modelLinkSchema,
 })
 

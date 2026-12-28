@@ -18,7 +18,12 @@ describe('GET /api/health', () => {
   beforeAll(async () => {
     database = await createTestDatabase()
 
-    const config: AppConfig = { databaseUrl: database.url, port: 0 }
+    const config: AppConfig = {
+      databaseUrl: database.url,
+      port: 0,
+      sessionSecret: 'change-me-'.repeat(4),
+      cookieSecure: false,
+    }
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(APP_CONFIG)
       .useValue(config)

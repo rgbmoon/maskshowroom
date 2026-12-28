@@ -29,7 +29,7 @@ describe('миграции', () => {
     await applyMigrations(database.pool)
     expect(await listTables()).toEqual(['admin_users', 'models', 'session', 'showrooms'])
 
-    await database.db.insert(models).values({ sha256: 'a'.repeat(64), sizeBytes: 1 })
+    await database.db.insert(models).values({ sha256: 'a'.repeat(64), sizeBytes: 1, roomColor: '#b0aea6' })
     await applyMigrations(database.pool)
     expect(await database.db.$count(models)).toBe(1)
   })

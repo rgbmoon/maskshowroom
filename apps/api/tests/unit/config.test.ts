@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { parseConfig } from '#src/config/utils'
 
 const DATABASE_URL = 'postgres://user:change-me@db:5432/app'
+const SESSION_SECRET = 'change-me-'.repeat(4)
 
 const messageOf = (env: Record<string, string | undefined>): string => {
   try {
@@ -15,12 +16,17 @@ const messageOf = (env: Record<string, string | undefined>): string => {
 }
 
 describe('parseConfig', () => {
-  it('подставляет порт по умолчанию', () => {
-    expect(parseConfig({ DATABASE_URL })).toEqual({ databaseUrl: DATABASE_URL, port: 3000 })
+  it('без необязательных переменных берёт безопасные значения', () => {
+    expect(parseConfig({ DATABASE_URL, SESSION_SECRET })).toEqual({
+      databaseUrl: DATABASE_URL,
+      port: 3000,
+      sessionSecret: SESSION_SECRET,
+      cookieSecure: true,
+    })
   })
 
   it('читает порт числом', () => {
-    expect(parseConfig({ DATABASE_URL, PORT: '4000' }).port).toBe(4000)
+    expect(parseConfig({ DATABASE_URL, SESSION_SECRET, PORT: '4000' }).port).toBe(4000)
   })
 
   it('называет все неверные переменные сразу', () => {
@@ -28,6 +34,14 @@ describe('parseConfig', () => {
 
     expect(message).toContain('DATABASE_URL')
     expect(message).toContain('PORT')
+  })
+
+  it.each(['', 'short'])('отклоняет слабый секрет сессии: %j', (secret) => {
+    expect(messageOf({ DATABASE_URL, SESSION_SECRET: secret })).toContain('SESSION_SECRET')
+  })
+
+  it('не принимает опечатку за выключенный Secure', () => {
+    expect(messageOf({ DATABASE_URL, SESSION_SECRET, COOKIE_SECURE: 'no' })).toContain('COOKIE_SECURE')
   })
 
   it('не печатает значения', () => {

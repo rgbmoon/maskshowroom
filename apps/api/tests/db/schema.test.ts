@@ -14,7 +14,10 @@ describe('ограничения схемы', () => {
   let database: TestDatabase
 
   const insertModel = async (sha256: string): Promise<string> => {
-    const [model] = await database.db.insert(models).values({ sha256, sizeBytes: 1 }).returning({ id: models.id })
+    const [model] = await database.db
+      .insert(models)
+      .values({ sha256, sizeBytes: 1, roomColor: '#b0aea6' })
+      .returning({ id: models.id })
 
     return model.id
   }

@@ -16,8 +16,13 @@ export const MODEL_LINK_FIXTURE: ModelLink = {
 /** Вторая маска без миниатюры: каталог обязан показать и такую. */
 export const SHOWROOM_LIST_FIXTURE: ShowroomList = {
   items: [
-    { id: '11111111-1111-4111-8111-111111111111', title: 'Test mask one', previewUrl: PREVIEW_URL },
-    { id: '22222222-2222-4222-8222-222222222222', title: 'Test mask two', previewUrl: null },
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      title: 'Test mask one',
+      previewUrl: PREVIEW_URL,
+      roomColor: '#d27c4a',
+    },
+    { id: '22222222-2222-4222-8222-222222222222', title: 'Test mask two', previewUrl: null, roomColor: '#b0aea6' },
   ],
 }
 
@@ -39,6 +44,7 @@ export const ADMIN_SHOWROOM_FIXTURE: AdminShowroom = {
 
 export const UPLOADED_MODEL_FIXTURE: UploadedModel = {
   id: ADMIN_SHOWROOM_FIXTURE.modelId,
+  roomColor: ADMIN_SHOWROOM_FIXTURE.roomColor,
   model: MODEL_LINK_FIXTURE,
 }
 

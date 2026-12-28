@@ -2,14 +2,14 @@ import { inspect } from 'node:util'
 
 import { Logger } from '@nestjs/common'
 
-import { loadConfig } from '#src/config/utils'
+import { loadDatabaseUrl } from '#src/config/utils'
 
 import { applyMigrations, createPool } from './utils'
 
 const logger = new Logger('Migrate')
 
 const run = async (): Promise<void> => {
-  const pool = createPool(loadConfig().databaseUrl)
+  const pool = createPool(loadDatabaseUrl())
 
   try {
     await applyMigrations(pool)

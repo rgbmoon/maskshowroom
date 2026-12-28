@@ -2,4 +2,8 @@
 export interface AppConfig {
   databaseUrl: string
   port: number
+  /** Подписывает cookie сессии. */
+  sessionSecret: string
+  /** Cookie только по HTTPS. Выключается лишь в локальной разработке. */
+  cookieSecure: boolean
 }

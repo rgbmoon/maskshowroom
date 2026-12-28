@@ -1,0 +1,1 @@
+ALTER TABLE "models" ADD COLUMN "room_color" text NOT NULL;
