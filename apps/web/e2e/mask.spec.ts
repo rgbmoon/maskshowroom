@@ -1,0 +1,225 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { drawCalls, installGlProbe, liveObjects, waitFrames } from './gl-probe'
+import { createLitMask, createMasks, fulfillModel, serveMasks } from './masks'
+import type { Mask } from './masks'
+import { findColor } from './screen'
+
+const button = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true })
+
+const READY = 'The mask is ready.'
+
+/** Выбирает маску и ждёт, пока она появится. */
+const show = async (page: Page, { title }: Mask) => {
+  await button(page, title).click()
+  await expect(button(page, title)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status')).toHaveText(READY)
+}
+
+const isOnScreen = async (page: Page, { color }: Mask) => (await findColor(page, color)) !== null
+
+test('shows the chosen mask whole, in its own colors, on any screen', async ({ page }) => {
+  const [red, green] = await createMasks(page)
+  await serveMasks(page, [red, green])
+  await page.goto('/')
+
+  for (const mask of [red, green]) {
+    await show(page, mask)
+
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [820, 1180],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(() => findColor(page, mask.color)).not.toBeNull()
+      const area = (await findColor(page, mask.color))!
+      expect(area.left).toBeGreaterThan(0.02)
+      expect(area.right).toBeLessThan(0.98)
+      expect(area.top).toBeGreaterThan(0.02)
+      expect(area.bottom).toBeLessThan(0.98)
+      expect(area.share).toBeGreaterThan(0.05)
+    }
+  }
+  expect(await isOnScreen(page, red)).toBe(false)
+})
+
+test('keeps the previous mask after a file error and recovers on retry', async ({ page }) => {
+  const [red, green] = await createMasks(page)
+  const { answers } = await serveMasks(page, [red, green])
+  await page.goto('/')
+  await show(page, red)
+
+  answers.model = (route) => route.fulfill({ status: 500, body: '' })
+  await button(page, green.title).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  expect(await isOnScreen(page, red)).toBe(true)
+
+  answers.model = fulfillModel
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('status')).toHaveText(READY)
+  await expect(page.getByRole('alert')).toBeHidden()
+  await expect.poll(() => isOnScreen(page, green)).toBe(true)
+  expect(await isOnScreen(page, red)).toBe(false)
+})
+
+test('leaves only the last of several quick choices', async ({ page }) => {
+  const masks = await createMasks(page)
+  const [red, green, blue] = masks
+  const { requests, answers } = await serveMasks(page, masks)
+  // Первые два файла приходят, когда третья маска уже на экране
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  answers.model = async (route, mask) => {
+    if (mask !== blue) await gate
+    // Отменённый запрос отвечать уже некому
+    await fulfillModel(route, mask).catch(() => {})
+  }
+  await page.goto('/')
+
+  for (const { title } of [red, green]) {
+    await button(page, title).click()
+    await expect.poll(() => requests.models).toContain(title)
+  }
+  await show(page, blue)
+  release()
+  await waitFrames(page, 10)
+
+  await expect(page.getByRole('status')).toHaveText(READY)
+  expect(await isOnScreen(page, blue)).toBe(true)
+  expect(await isOnScreen(page, red)).toBe(false)
+  expect(await isOnScreen(page, green)).toBe(false)
+})
+
+test('renews an expired link once', async ({ page }) => {
+  const [red] = await createMasks(page)
+  const { requests, answers } = await serveMasks(page, [red])
+  answers.model = (route, mask) =>
+    requests.models.length === 1 ? route.fulfill({ status: 403, body: '' }) : fulfillModel(route, mask)
+  await page.goto('/')
+
+  await show(page, red)
+  expect(requests).toEqual({ showrooms: ['Red', 'Red'], models: ['Red', 'Red'] })
+})
+
+test('reports an error when the renewed link is refused too', async ({ page }) => {
+  const [red] = await createMasks(page)
+  const { requests, answers } = await serveMasks(page, [red])
+  answers.model = (route) => route.fulfill({ status: 403, body: '' })
+  await page.goto('/')
+
+  await button(page, red.title).click()
+
+  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  expect(requests.models).toHaveLength(2)
+})
+
+test('does not grow the video memory over 20 changes and keeps the canvas', async ({ page }) => {
+  const masks = [...(await createMasks(page)), createLitMask()]
+  await serveMasks(page, masks)
+  await installGlProbe(page)
+  await page.goto('/')
+
+  // Первый круг прогревает то, что three.js создаёт один раз на всё время
+  for (const mask of masks) await show(page, mask)
+  await waitFrames(page, 2)
+  const before = await liveObjects(page)
+  expect(before).toMatchObject({ ImageBitmap: 2 })
+  expect(before.Buffer).toBeGreaterThan(0)
+  const canvas = await page.locator('canvas').elementHandle()
+
+  for (let i = 0; i < 20; i++) await show(page, masks[i % masks.length])
+  await waitFrames(page, 2)
+
+  expect(await liveObjects(page)).toEqual(before)
+  await expect(page.locator('canvas')).toHaveCount(1)
+  expect(await page.locator('canvas').evaluate((node, first) => node === first, canvas)).toBe(true)
+})
+
+test('draws nothing while the scene stands still', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  await installGlProbe(page)
+  await page.goto('/')
+  await show(page, red)
+  await waitFrames(page, 5)
+  const before = await drawCalls(page)
+  expect(before).toBeGreaterThan(0)
+
+  await waitFrames(page, 60)
+  expect(await drawCalls(page)).toBe(before)
+
+  await page.setViewportSize({ width: 500, height: 500 })
+  await expect.poll(() => drawCalls(page)).toBeGreaterThan(before)
+})
+
+test('brings the mask back after a lost context', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  await installGlProbe(page)
+  await page.goto('/')
+  await show(page, red)
+
+  await page.evaluate(() => window.glProbe.loseContext())
+  await expect.poll(() => isOnScreen(page, red)).toBe(false)
+  await page.evaluate(() => window.glProbe.restoreContext())
+
+  await expect.poll(() => isOnScreen(page, red)).toBe(true)
+})
+
+test('explains that there is no WebGL', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+  })
+
+  await page.goto('/')
+
+  await expect(page.getByRole('alert')).toContainText('does not support WebGL 2')
+  await expect(button(page, red.title)).toBeDisabled()
+  await expect(page.locator('canvas')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('shows the list before three.js arrives and loads the mask chosen meanwhile', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/assets/three-*.js', async (route) => {
+    await gate
+    await route.continue()
+  })
+
+  // Событие load ждало бы и three.js
+  await page.goto('/', { waitUntil: 'commit' })
+  await button(page, red.title).click()
+  await expect(page.getByRole('status')).toHaveText('Loading the mask…')
+  await expect(page.locator('canvas')).toHaveCount(0)
+
+  release()
+  await expect(page.getByRole('status')).toHaveText(READY)
+})
+
+test('says when three.js did not load', async ({ page }) => {
+  const [red] = await createMasks(page)
+  await serveMasks(page, [red])
+  await page.route('**/assets/three-*.js', (route) => route.abort())
+
+  await page.goto('/')
+
+  await expect(page.getByRole('alert')).toContainText('Could not start the 3D view.')
+  await expect(button(page, red.title)).toBeDisabled()
+})

@@ -1,0 +1,117 @@
+import type { Page, Route } from '@playwright/test'
+
+import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
+import { MODEL_LINK_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
+import type { Showroom } from '@maskshowroom/contracts/showrooms'
+
+import { createGlb } from '../tests/fixtures/glb'
+import type { Image } from '../tests/fixtures/glb'
+import { createPng } from '../tests/fixtures/images'
+import type { Rgb } from '../tests/fixtures/images'
+
+export type Mask = { id: string; title: string; color: Rgb; glb: Buffer<ArrayBuffer> }
+
+const idOf = (index: number) => `${String(index).repeat(8)}-1111-4111-8111-111111111111`
+
+/** Три разные маски. Цвет каждой на экране точно известен: материал без освещения. */
+export const createMasks = async (page: Page): Promise<Mask[]> => {
+  const [red, green, blue]: Rgb[] = [
+    [200, 60, 40],
+    [40, 140, 70],
+    [50, 80, 190],
+  ]
+  const png = (color: Rgb, side: number): Image => ({ mimeType: 'image/png', data: createPng(side, color) })
+
+  return [
+    { title: 'Red', color: red, glb: createGlb({ size: [20, 16, 8], color: png(red, 64), unlit: true }) },
+    {
+      title: 'Green',
+      color: green,
+      // Как файлы сервера: сжатые вершины и WebP
+      glb: createGlb({
+        size: [0.2, 0.3, 0.1],
+        segments: 12,
+        color: { mimeType: 'image/webp', data: await toWebp(page, createPng(128, green)) },
+        unlit: true,
+        compressed: true,
+      }),
+    },
+    {
+      title: 'Blue',
+      color: blue,
+      glb: createGlb({ segments: 5, color: png(blue, 32), unlit: true }),
+    },
+  ].map((mask, index) => ({ ...mask, id: idOf(index + 1) }))
+}
+
+/** Маска с освещением и картой нормалей: у неё больше текстур и другой шейдер. */
+export const createLitMask = (): Mask => ({
+  id: idOf(4),
+  title: 'Lit',
+  color: [180, 180, 180],
+  glb: createGlb({
+    segments: 7,
+    color: { mimeType: 'image/png', data: createPng(256, [180, 180, 180]) },
+    normal: { mimeType: 'image/png', data: createPng(64, [128, 128, 255]) },
+  }),
+})
+
+/** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
+export const serveMasks = async (page: Page, masks: Mask[]) => {
+  const requests: { showrooms: string[]; models: string[] } = { showrooms: [], models: [] }
+  const links = new Map<string, Mask>()
+  const answers = { model: (route: Route, mask: Mask): Promise<void> => fulfillModel(route, mask) }
+
+  const summaries = masks.map(({ id, title }) => ({
+    id,
+    title,
+    previewUrl: null,
+    cutoutUrl: null,
+    roomColor: '#b0aea6',
+  }))
+  await page.route('**/api/showrooms', (route) => route.fulfill({ json: { items: summaries } }))
+  await page.route('**/api/showrooms/*', async (route) => {
+    const index = masks.findIndex(({ id }) => route.request().url().endsWith(id))
+    const mask = masks[index]
+    requests.showrooms.push(mask.title)
+    const url = `/api/models/${requests.showrooms.length}`
+    links.set(url, mask)
+    const showroom: Showroom = {
+      ...summaries[index],
+      model: { ...MODEL_LINK_FIXTURE, url, sizeBytes: mask.glb.length },
+      fit: DEFAULT_MASK_FIT,
+    }
+    await route.fulfill({ json: showroom })
+  })
+  await page.route('**/api/models/*', async (route) => {
+    const { pathname } = new URL(route.request().url())
+    const mask = links.get(pathname)
+    if (!mask) throw new Error(`Unknown model link ${pathname}`)
+    requests.models.push(mask.title)
+    await answers.model(route, mask)
+  })
+
+  return { requests, answers }
+}
+
+export const fulfillModel = (route: Route, { glb }: Mask): Promise<void> =>
+  route.fulfill({ contentType: 'model/gltf-binary', body: glb })
+
+const toWebp = async (page: Page, png: Buffer): Promise<Uint8Array> => {
+  const encoded = await page.evaluate(
+    async (source) => {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      canvas.getContext('2d')!.drawImage(image, 0, 0)
+      return canvas.toDataURL('image/webp', 1)
+    },
+    `data:image/png;base64,${png.toString('base64')}`
+  )
+  const [header, data] = encoded.split(',')
+  if (!header.includes('image/webp')) throw new Error('The browser cannot encode WebP')
+  return Buffer.from(data, 'base64')
+}

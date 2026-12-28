@@ -1,0 +1,155 @@
+import { configure } from 'mobx'
+import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
+import type { Object3D } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+
+import { MaskController } from '#src/controllers/mask'
+import { ModelLoadError } from '#src/engine/model-load-error'
+import type { ModelFile, ModelLoadOptions } from '#src/engine/types'
+import { MASK_STATUS } from '#src/stores/constants'
+import { MaskStore } from '#src/stores/mask'
+import { MaskView } from '#src/views/mask'
+import { SHOWROOM_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
+import type { Showroom } from '@maskshowroom/contracts/showrooms'
+
+configure({ enforceActions: 'always' })
+
+type Load = ModelLoadOptions & { file: ModelFile; resolve: (model: Object3D) => void; reject: (error: Error) => void }
+
+const showroomOf = (id: string): Showroom => ({
+  ...SHOWROOM_FIXTURE,
+  id,
+  model: { ...SHOWROOM_FIXTURE.model, url: `/api/models/${id}` },
+})
+
+/** Модель и счётчик её освобождений. */
+const createModel = () => {
+  const model = new Mesh(new BoxGeometry(), new MeshBasicMaterial())
+  const disposed = vi.fn()
+  model.geometry.addEventListener('dispose', disposed)
+  return { model, disposed }
+}
+
+/** Загрузчик отвечает, когда скажет тест, и отмену нарочно не замечает. */
+const setup = () => {
+  const loads: Load[] = []
+  const store = new MaskStore({ get: async (id) => showroomOf(id) })
+  const view = new MaskView()
+  const ticker = { invalidate: vi.fn() }
+  const loader = {
+    load: (file: ModelFile, options: ModelLoadOptions) =>
+      new Promise<Object3D>((resolve, reject) => {
+        loads.push({ file, ...options, resolve, reject })
+      }),
+  }
+  const controller = new MaskController(store, loader, view, ticker)
+  controller.mount()
+
+  const isShown = (model: Object3D) => view.root.getObjectById(model.id) !== undefined
+  return { loads, store, view, ticker, controller, isShown }
+}
+
+/** Даёт отработать цепочкам промисов. */
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+describe('MaskController', () => {
+  it('loads the chosen mask, reports the progress and shows the model', async () => {
+    const { loads, store, ticker, isShown } = setup()
+    const { model } = createModel()
+
+    await store.select('a')
+    expect(loads[0].file).toEqual(showroomOf('a').model)
+    loads[0].onProgress(0.5)
+    expect(store.progress).toBe(0.5)
+    expect(ticker.invalidate).not.toHaveBeenCalled()
+
+    loads[0].resolve(model)
+    await settle()
+    expect(store.status).toBe(MASK_STATUS.ready)
+    expect(isShown(model)).toBe(true)
+    expect(ticker.invalidate).toHaveBeenCalled()
+  })
+
+  it('shows only the last of several quick choices', async () => {
+    const { loads, store, isShown } = setup()
+    const models = [createModel(), createModel(), createModel()]
+    for (const id of ['a', 'b', 'c']) await store.select(id)
+    expect(loads.map(({ signal }) => signal.aborted)).toEqual([true, true, false])
+
+    loads[2].resolve(models[2].model)
+    await settle()
+    // Опоздавшие: одна модель и одна ошибка
+    loads[0].resolve(models[0].model)
+    loads[1].reject(new Error('late'))
+    await settle()
+
+    expect(store).toMatchObject({ selectedId: 'c', status: MASK_STATUS.ready })
+    expect(isShown(models[2].model)).toBe(true)
+    expect(isShown(models[0].model)).toBe(false)
+    expect(models[0].disposed).toHaveBeenCalledTimes(1)
+    expect(models[2].disposed).not.toHaveBeenCalled()
+  })
+
+  it('aborts the load as soon as another mask is chosen', async () => {
+    const { loads, store } = setup()
+    await store.select('a')
+
+    void store.select('b')
+
+    expect(loads[0].signal.aborted).toBe(true)
+  })
+
+  it('keeps the previous mask until the next one is ready and when it fails', async () => {
+    const { loads, store, isShown } = setup()
+    const [first, second] = [createModel(), createModel()]
+    await store.select('a')
+    loads[0].resolve(first.model)
+    await settle()
+
+    await store.select('b')
+    expect(isShown(first.model)).toBe(true)
+    loads[1].reject(new ModelLoadError('broken', { status: 500 }))
+    await settle()
+    expect(store.status).toBe(MASK_STATUS.error)
+    expect(isShown(first.model)).toBe(true)
+    expect(first.disposed).not.toHaveBeenCalled()
+
+    await store.retry()
+    loads[2].resolve(second.model)
+    await settle()
+    expect(isShown(second.model)).toBe(true)
+    expect(isShown(first.model)).toBe(false)
+    expect(first.disposed).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a new link when the file answers 403', async () => {
+    const { loads, store } = setup()
+    await store.select('a')
+
+    loads[0].reject(new ModelLoadError('expired', { status: 403 }))
+    await settle()
+    expect(loads).toHaveLength(2)
+    expect(store.status).toBe(MASK_STATUS.loading)
+
+    loads[1].reject(new ModelLoadError('expired', { status: 403 }))
+    await settle()
+    expect(loads).toHaveLength(2)
+    expect(store.status).toBe(MASK_STATUS.error)
+  })
+
+  it('aborts, frees the mask and stops listening when destroyed', async () => {
+    const { loads, store, controller } = setup()
+    const { model, disposed } = createModel()
+    await store.select('a')
+    loads[0].resolve(model)
+    await settle()
+    await store.select('b')
+
+    controller.destroy()
+    expect(loads[1].signal.aborted).toBe(true)
+    expect(disposed).toHaveBeenCalledTimes(1)
+
+    await store.select('c')
+    expect(loads).toHaveLength(2)
+  })
+})

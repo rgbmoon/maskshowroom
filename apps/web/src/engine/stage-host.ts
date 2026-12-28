@@ -1,0 +1,78 @@
+import { inject, injectable } from 'inversify'
+import { SRGBColorSpace, WebGLRenderer } from 'three'
+
+import { TOKENS } from '#src/tokens'
+
+import { PIXEL_RATIO_MAX } from './constants'
+import type { Ticker } from './ticker'
+import type { StageScene } from './types'
+
+/** Канвас на странице: создаёт его, держит по размеру хоста и рисует на нём сцену по кадрам тикера. */
+@injectable()
+export class StageHost {
+  private readonly element: HTMLElement
+  private readonly ticker: Ticker
+  private readonly stage: StageScene
+  private readonly observer = new ResizeObserver(() => this.resize())
+  private renderer: WebGLRenderer | null = null
+
+  constructor(
+    @inject(TOKENS.stageElement) element: HTMLElement,
+    @inject(TOKENS.ticker) ticker: Ticker,
+    @inject(TOKENS.stageScene) stage: StageScene
+  ) {
+    this.element = element
+    this.ticker = ticker
+    this.stage = stage
+  }
+
+  /** Ставит канвас и запускает сцену. `false` — в браузере нет WebGL 2, на странице ничего не появилось. */
+  mount(): boolean {
+    const canvas = document.createElement('canvas')
+    // Контекст просим сами: three.js на отказ отвечает исключением и записью в консоль
+    const context = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    if (!context) return false
+
+    this.renderer = new WebGLRenderer({ canvas, context })
+    this.renderer.outputColorSpace = SRGBColorSpace
+    // three.js сам восстанавливает буферы и текстуры, от нас нужен только новый кадр
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored)
+    this.element.append(canvas)
+
+    this.stage.mount()
+    this.ticker.start(this.render)
+    this.observer.observe(this.element)
+    return true
+  }
+
+  destroy(): void {
+    this.observer.disconnect()
+    this.ticker.stop()
+    this.stage.destroy()
+    if (!this.renderer) return
+
+    const { domElement } = this.renderer
+    domElement.removeEventListener('webglcontextrestored', this.onContextRestored)
+    domElement.remove()
+    this.renderer.dispose()
+    this.renderer = null
+  }
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.element
+    if (!this.renderer || clientWidth === 0 || clientHeight === 0) return
+
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_MAX))
+    // Размер на странице задаёт CSS
+    this.renderer.setSize(clientWidth, clientHeight, false)
+    this.stage.resize(clientWidth, clientHeight)
+    // Новый размер стирает канвас: ждать кадра тикера — значит мигнуть
+    this.render()
+  }
+
+  private readonly render = (): void => {
+    this.renderer?.render(this.stage.scene, this.stage.camera)
+  }
+
+  private readonly onContextRestored = (): void => this.ticker.invalidate()
+}

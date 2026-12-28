@@ -1,0 +1,168 @@
+import { configure } from 'mobx'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { MASK_STATUS, STAGE_STATUS } from '#src/stores/constants'
+import { MaskStore } from '#src/stores/mask'
+import { SHOWROOM_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
+import type { Showroom } from '@maskshowroom/contracts/showrooms'
+
+configure({ enforceActions: 'always' })
+
+const A: Showroom = { ...SHOWROOM_FIXTURE, id: 'a' }
+const B: Showroom = { ...SHOWROOM_FIXTURE, id: 'b' }
+
+/** Источник, ответы которого тест выдаёт сам и в любом порядке. Отмену он нарочно не замечает. */
+const createStore = () => {
+  const calls: {
+    id: string
+    signal: AbortSignal
+    resolve: (showroom: Showroom) => void
+    reject: (error: Error) => void
+  }[] = []
+  const store = new MaskStore({
+    get: (id, signal) =>
+      new Promise((resolve, reject) => {
+        calls.push({ id, signal, resolve, reject })
+      }),
+  })
+  return { store, calls }
+}
+
+/** Стор, в котором данные маски пришли и модель грузится. */
+const createLoading = async () => {
+  const { store, calls } = createStore()
+  const selecting = store.select(A.id)
+  calls[0].resolve(A)
+  await selecting
+  return { store, calls }
+}
+
+describe('MaskStore', () => {
+  // MobX предупреждает о записи мимо action через console.warn
+  beforeEach(() => {
+    vi.spyOn(console, 'warn')
+  })
+  afterEach(() => {
+    expect(console.warn).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
+  it('goes from idle through loading to ready', async () => {
+    const { store, calls } = createStore()
+    expect(store.status).toBe(MASK_STATUS.idle)
+
+    const selecting = store.select(A.id)
+    expect(store).toMatchObject({ selectedId: A.id, status: MASK_STATUS.loading, showroom: null })
+    calls[0].resolve(A)
+    await selecting
+    expect(store).toMatchObject({ status: MASK_STATUS.loading, progress: 0 })
+    expect(store.showroom).toBe(A)
+
+    store.reportProgress(A, 0.456)
+    expect(store.progress).toBe(0.45)
+    store.reportReady(A)
+    expect(store.status).toBe(MASK_STATUS.ready)
+  })
+
+  it('aborts the previous request and ignores its late answers', async () => {
+    const { store, calls } = createStore()
+    const first = store.select(A.id)
+    const second = store.select(B.id)
+    const third = store.select(A.id)
+    expect(calls.map(({ signal }) => signal.aborted)).toEqual([true, true, false])
+
+    calls[0].resolve(A)
+    calls[1].reject(new Error('offline'))
+    await Promise.all([first, second])
+    expect(store).toMatchObject({ selectedId: A.id, status: MASK_STATUS.loading, showroom: null })
+
+    calls[2].resolve(A)
+    await third
+    expect(store.showroom).toBe(A)
+  })
+
+  it('ignores the reports about the previous choice', async () => {
+    const { store, calls } = await createLoading()
+    const selecting = store.select(B.id)
+    calls[1].resolve(B)
+    await selecting
+
+    store.reportProgress(A, 1)
+    store.reportReady(A)
+    store.reportError(A)
+    await store.reportExpired(A)
+
+    expect(store).toMatchObject({ status: MASK_STATUS.loading, progress: 0 })
+    expect(store.showroom).toBe(B)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('does not reload the mask that is already chosen', async () => {
+    const { store, calls } = await createLoading()
+    await store.select(A.id)
+    store.reportReady(A)
+    await store.select(A.id)
+    await store.retry()
+
+    expect(calls).toHaveLength(1)
+    expect(store.status).toBe(MASK_STATUS.ready)
+  })
+
+  it('recovers on retry after a failed request and after a failed model', async () => {
+    const { store, calls } = createStore()
+    const selecting = store.select(A.id)
+    calls[0].reject(new Error('offline'))
+    await selecting
+    expect(store.status).toBe(MASK_STATUS.error)
+
+    const firstRetry = store.retry()
+    expect(store.status).toBe(MASK_STATUS.loading)
+    calls[1].resolve(A)
+    await firstRetry
+    store.reportError(A)
+    expect(store.status).toBe(MASK_STATUS.error)
+
+    const secondRetry = store.retry()
+    const renewed = { ...A }
+    calls[2].resolve(renewed)
+    await secondRetry
+    store.reportReady(renewed)
+    expect(store.status).toBe(MASK_STATUS.ready)
+  })
+
+  it('renews an expired link once per choice', async () => {
+    const { store, calls } = await createLoading()
+
+    const renewing = store.reportExpired(A)
+    expect(store.status).toBe(MASK_STATUS.loading)
+    const renewed = { ...A }
+    calls[1].resolve(renewed)
+    await renewing
+    expect(store.showroom).toBe(renewed)
+
+    await store.reportExpired(renewed)
+    expect(store.status).toBe(MASK_STATUS.error)
+    expect(calls).toHaveLength(2)
+
+    // Повтор посетителя снова имеет право на одно обновление
+    const retry = store.retry()
+    const again = { ...A }
+    calls[2].resolve(again)
+    await retry
+    void store.reportExpired(again)
+    expect(store.status).toBe(MASK_STATUS.loading)
+    expect(calls).toHaveLength(4)
+  })
+
+  it.each([STAGE_STATUS.unsupported, STAGE_STATUS.failed])('loads nothing when the stage is %s', async (stage) => {
+    const { store, calls } = createStore()
+    void store.select(A.id)
+
+    store.setStage(stage)
+    expect(calls[0].signal.aborted).toBe(true)
+    await store.select(B.id)
+
+    expect(store).toMatchObject({ canShow: false, selectedId: null, status: MASK_STATUS.idle })
+    expect(calls).toHaveLength(1)
+  })
+})

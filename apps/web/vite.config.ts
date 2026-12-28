@@ -14,6 +14,12 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rolldownOptions: {
+      // three.js меняется реже нашего кода: в своём чанке он остаётся в кэше браузера между выпусками
+      output: { codeSplitting: { groups: [{ name: 'three', test: /\/node_modules\/three\// }] } },
+    },
+  },
   test: {
     name: 'web',
     include: ['tests/**/*.test.{ts,tsx}'],

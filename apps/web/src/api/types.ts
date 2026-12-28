@@ -1,7 +1,6 @@
 import type { ErrorCode } from '@maskshowroom/contracts/errors'
 
-/** Та часть `fetch`, которой пользуется клиент API. */
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>
+export type { Fetch } from '#src/types'
 
 /** Схема ответа: подходит любая zod-схема из контрактов. */
 export type ResponseSchema<T> = {
