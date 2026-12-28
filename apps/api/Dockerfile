@@ -16,7 +16,8 @@ COPY apps/api apps/api
 
 FROM sources AS dev
 WORKDIR /app/apps/api
-CMD ["npx", "tsx", "watch", "src/main.ts"]
+# Именно tsx/esm: полный tsx подменяет и require, и @nestjs/core оказывается в двух экземплярах
+CMD ["node", "--watch", "--import", "tsx/esm", "src/main.ts"]
 
 FROM sources AS test
 CMD ["npm", "run", "test:db", "-w", "@maskshowroom/api"]

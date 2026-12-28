@@ -8,7 +8,7 @@
     "#src/*": "./src/*.ts"
   },
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "node --watch --import tsx/esm src/main.ts",
     "build": "vite build",
     "start": "node dist/main.js",
     "typecheck": "tsc",
