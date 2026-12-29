@@ -119,6 +119,45 @@ test('comes with the first mask, not after it', async ({ page }) => {
   await expect.poll(() => findColor(page, red.color)).not.toBeNull()
 })
 
+test('lets the mask appear alone when the figure hangs and comes with the next mask', async ({ page, context }) => {
+  // Предел ожидания считают кадры сцены, а программная отрисовка выдаёт их медленно
+  test.setTimeout(120_000)
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const [red, green] = await createMasks(page)
+  const bare = await context.newPage()
+  await prepare(bare, [red, green], refuse)
+  await showMask(bare, red)
+  await waitStill(bare)
+  const alone = await capture(bare)
+
+  const files = await prepare(page, [red, green], async (route) => {
+    await gate
+    await route.continue()
+  })
+  await maskButton(page, red.title).click()
+  await expect(page.getByRole('status')).toHaveText('Red is ready.', { timeout: 60_000 })
+  await waitStill(page)
+  expect(changedArea(alone, await capture(page), 2).share).toBeLessThan(0.0005)
+
+  // Ответ пришёл, но под маской, которая уже на экране, фигура не возникает
+  const loaded = page.waitForResponse(/\/assets\/figure-/)
+  release()
+  await (await loaded).finished()
+  await waitFrames(page, 30)
+  await waitStill(page)
+  expect(changedArea(alone, await capture(page), 2).share).toBeLessThan(0.0005)
+
+  for (const each of [page, bare]) {
+    await showMask(each, green)
+    await waitStill(each)
+  }
+  expect(files).toHaveLength(1)
+  expect(changedArea(await capture(bare), await capture(page)).share).toBeGreaterThan(0.2)
+})
+
 test('tries again with the next mask after a failure', async ({ page, context }) => {
   const [red, green] = await createMasks(page)
   const usual = await context.newPage()
