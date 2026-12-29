@@ -4,6 +4,9 @@ import type { Page } from '@playwright/test'
 import { contrastRatio, hexToOklch, oklchToHex } from '#src/utils/oklch'
 import { createPalette } from '#src/utils/palette'
 
+import { createGlb } from '../tests/fixtures/glb'
+import { createFaceShape } from '../tests/fixtures/shapes'
+
 import { installGlProbe, waitFrames } from './gl-probe'
 import {
   createDarkMask,
@@ -159,6 +162,50 @@ test('keeps the relief of a white mask', async ({ page }) => {
   const at = (share: number) => levels[Math.floor(share * levels.length)]
   expect(white).toBeLessThan(0.02)
   expect(at(0.5) - at(0.02)).toBeGreaterThan(10)
+})
+
+test('keeps the color of a bright mask under the light of the room and clips no channel', async ({ page }) => {
+  test.setTimeout(60_000)
+  const toByte = (value: number) => Math.round(255 * (1.055 * value ** (1 / 2.4) - 0.055))
+  const masks = Object.entries({
+    Orange: [0.9, 0.25, 0.05],
+    Yellow: [0.9, 0.6, 0.08],
+    Red: [0.75, 0.04, 0.04],
+    Blue: [0.05, 0.15, 0.7],
+    Green: [0.05, 0.45, 0.1],
+  }).map(([title, [r, g, b]], index) => {
+    const material = hexToOklch(toHex([r, g, b].map(toByte)))
+    const mask: Mask = {
+      ...createLacquerMask(oklchToHex({ l: 0.72, c: 0.11, h: material.h })),
+      id: `${'abcde'[index].repeat(8)}-1111-4111-8111-111111111111`,
+      title,
+      glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [r, g, b], roughness: 0.45 }),
+    }
+    return { mask, material }
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serveMasks(
+    page,
+    masks.map(({ mask }) => mask)
+  )
+  await page.goto('/')
+
+  for (const { mask, material } of masks) {
+    await show(page, mask)
+    // Щёки и подбородок на свету, ниже прорезей глаз
+    const picture = await capture(page)
+    const colors: number[][] = []
+    for (let y = 0.37; y < 0.49; y += 0.003) {
+      for (let x = 0.52; x < 0.62; x += 0.003) colors.push(pixelAt(picture, x, y))
+    }
+    const tones = colors.map((color) => hexToOklch(toHex(color)))
+    const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]
+    const shift = middle(tones.map(({ h }) => ((h - material.h + 540) % 360) - 180))
+
+    expect(Math.abs(shift), mask.title).toBeLessThan(6)
+    expect(middle(tones.map(({ c }) => c)) / material.c, mask.title).toBeGreaterThan(0.85)
+    expect(Math.max(...colors.flat()), mask.title).toBeLessThan(255)
+  }
 })
 
 test('leaves the colors of a dark mask as they are without the tone mapping', async ({ page, context }) => {

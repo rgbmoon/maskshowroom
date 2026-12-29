@@ -40,13 +40,16 @@ describe('the curve', () => {
   it.each([
     { name: 'orange', material: [0.9, 0.25, 0.05] },
     { name: 'yellow', material: [0.9, 0.6, 0.08] },
+    { name: 'red', material: [0.75, 0.04, 0.04] },
+    { name: 'blue', material: [0.05, 0.15, 0.7] },
+    { name: 'green', material: [0.05, 0.45, 0.1] },
   ])('keeps the hue and the saturation of the $name mask and clips nothing under a bright light', ({ material }) => {
     const { h, c } = oklchOf(material)
 
     for (const light of [0.8, 1, 1.4, 2, 3]) {
       const color = mapped(material.map((value) => value * light))
       expect(Math.max(...color.map(toByte)), `light ${light}`).toBeLessThan(255)
-      expect(Math.abs(oklchOf(color).h - h), `light ${light}`).toBeLessThan(3)
+      expect(Math.abs(oklchOf(color).h - h), `light ${light}`).toBeLessThan(0.5)
       expect(oklchOf(color).c / c, `light ${light}`).toBeGreaterThan(0.85)
     }
   })
