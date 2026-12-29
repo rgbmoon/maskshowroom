@@ -20,15 +20,18 @@ export const ROOM = { width: 16, height: 6, floorFront: 8, wallZ: -0.8, cornerRa
  * Наклон нормалей пола от вертикали стены, радианы; у честного пола было бы π/2. Свет идёт низко, и честный пол
  * получился бы почти чёрным.
  */
-export const FLOOR_NORMAL_ANGLE = 0.87
-/** Где нормали поворачиваются от пола к стене: путь по полу и стене от начала скругления, метры, и число полос. */
-export const FLOOR_NORMAL_BLEND = { from: -0.3, to: 0.85, steps: 64 } as const
+export const FLOOR_NORMAL_ANGLE = 0.76
+/**
+ * Где нормали поворачиваются от пола к стене: путь от начала скругления, метры, и число полос. Поворот идёт по стене, а не
+ * по полу: снизу пол виден почти с ребра, и переход на нём сжался бы в линию.
+ */
+export const FLOOR_NORMAL_BLEND = { from: 0, to: 1.2, steps: 64 } as const
 
 /**
  * Перед фигурой пол выходит из-под лампы и темнел бы полосой у нижнего края кадра. Между этими расстояниями от фигуры,
  * метры, освещение плавно сменяется ровным, `level` — доля от цвета стены.
  */
-export const FLOOR_FRONT = { from: 0.7, to: 2.4, level: 0.9 } as const
+export const FLOOR_FRONT = { from: 0.1, to: 2.4, level: 0.98 } as const
 
 /** Приём тени на полу выше самого пола, метры: свет скользит вдоль него, и на плоскости тень рябит. */
 export const FLOOR_SHADOW_LIFT = 0.025
@@ -115,16 +118,6 @@ export const SIDES = ['L', 'R'] as const satisfies readonly Side[]
 export const FIGURE_SHADOW_MESHES: readonly string[] = ['bodyShadow', 'skullShadow', 'cordShadow']
 /** Шнур, на котором держится маска, и его тень. */
 export const FIGURE_CORD_MESHES: readonly string[] = ['cord', 'cordShadow']
-
-/** Мелкий рельеф ткани: сторона картинки в точках, сколько раз она укладывается в единицу UV и высота. */
-export const FABRIC_BUMP = { size: 512, repeat: 20, scale: 0.6 } as const
-/** Слои шума рельефа: во сколько раз крупнее точки и какая доля у слоя. */
-export const GRAIN_LAYERS = [
-  { step: 1, weight: 0.15 },
-  { step: 4, weight: 0.15 },
-  { step: 16, weight: 0.3 },
-  { step: 64, weight: 0.4 },
-] as const
 
 /** Тело в стойке, ничего не движется. */
 export const STILL_BODY: BodyOffsets = {

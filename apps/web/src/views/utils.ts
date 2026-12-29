@@ -1,24 +1,6 @@
-import {
-  BufferGeometry,
-  DataTexture,
-  Float32BufferAttribute,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  MathUtils,
-  RedFormat,
-  RepeatWrapping,
-} from 'three'
+import { BufferGeometry, Float32BufferAttribute, MathUtils } from 'three'
 
-import {
-  FABRIC_BUMP,
-  FLOOR_NORMAL_ANGLE,
-  FLOOR_NORMAL_BLEND,
-  GRAIN_LAYERS,
-  MASK_CENTER_Y,
-  MASK_HEIGHT,
-  MASK_WIDTH,
-  ROOM,
-} from './constants'
+import { FLOOR_NORMAL_ANGLE, FLOOR_NORMAL_BLEND, MASK_CENTER_Y, MASK_HEIGHT, MASK_WIDTH, ROOM } from './constants'
 import type { Bounds, Placement } from './types'
 
 /** Ставит модель на лицо по габаритам: ноль — лицо на уровне глаз, X вбок, Y вверх, Z вперёд, метры. */
@@ -80,40 +62,4 @@ const roomPointAt = (way: number): { y: number; z: number } => {
   if (angle < 0) return { y: 0, z: wallZ + radius - way }
   if (angle > Math.PI / 2) return { y: radius + way - (radius * Math.PI) / 2, z: wallZ }
   return { y: radius * (1 - Math.cos(angle)), z: wallZ + radius * (1 - Math.sin(angle)) }
-}
-
-/** Рельеф ткани: шум нескольких размеров, каждый раз один и тот же. */
-export const createGrain = (): DataTexture => {
-  const { size } = FABRIC_BUMP
-  let seed = 7
-  const noise = Array.from({ length: size * size }, () => {
-    seed = (seed * 16807) % 2147483647
-    return 90 + (seed % 120)
-  })
-  const at = (x: number, y: number) => noise[(y % size) * size + (x % size)]
-  /** Шум, растянутый в `step` раз: повторяется вместе с картинкой, поэтому шва на ткани нет. */
-  const layerAt = (x: number, y: number, step: number): number => {
-    const cells = size / step
-    const [column, row] = [Math.floor(x / step), Math.floor(y / step)]
-    const [right, down] = [(column + 1) % cells, (row + 1) % cells]
-    const [shareX, shareY] = [(x % step) / step, (y % step) / step]
-    return MathUtils.lerp(
-      MathUtils.lerp(at(column, row), at(right, row), shareX),
-      MathUtils.lerp(at(column, down), at(right, down), shareX),
-      shareY
-    )
-  }
-
-  const heights = Uint8Array.from(noise, (_, i) =>
-    GRAIN_LAYERS.reduce((sum, { step, weight }) => sum + weight * layerAt(i % size, Math.floor(i / size), step), 0)
-  )
-  const texture = new DataTexture(heights, size, size, RedFormat)
-  texture.wrapS = RepeatWrapping
-  texture.wrapT = RepeatWrapping
-  texture.magFilter = LinearFilter
-  texture.minFilter = LinearMipmapLinearFilter
-  texture.generateMipmaps = true
-  texture.anisotropy = 4
-  texture.needsUpdate = true
-  return texture
 }

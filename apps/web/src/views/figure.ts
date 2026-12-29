@@ -4,19 +4,10 @@ import type { BufferGeometry } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
 
-import {
-  BONE_PARENTS,
-  FABRIC_BUMP,
-  FIGURE_CORD_MESHES,
-  FIGURE_SHADOW_MESHES,
-  SHADOW_LAYER,
-  SIDES,
-  STILL_BODY,
-} from './constants'
+import { BONE_PARENTS, FIGURE_CORD_MESHES, FIGURE_SHADOW_MESHES, SHADOW_LAYER, SIDES, STILL_BODY } from './constants'
 import { createStance, solveBody } from './pose'
 import type { Joints, Stance } from './pose'
 import type { BodyOffsets, BoneName, FigureRig, Sole } from './types'
-import { createGrain } from './utils'
 
 type Bones = Readonly<Record<BoneName, Bone>>
 
@@ -156,8 +147,6 @@ const meshesOf = (model: Object3D): FigureMesh[] => {
 
 /** Видимые меши тени не бросают: вместо них её рисуют лёгкие копии на том же скелете. */
 const prepare = (meshes: readonly FigureMesh[]): void => {
-  const grain = createGrain()
-  grain.repeat.setScalar(FABRIC_BUMP.repeat)
   for (const mesh of meshes) {
     const isShadow = FIGURE_SHADOW_MESHES.includes(mesh.name)
     if (isShadow) mesh.layers.set(SHADOW_LAYER)
@@ -170,9 +159,6 @@ const prepare = (meshes: readonly FigureMesh[]): void => {
     // Цвет ткани рассчитан, тональная кривая его сдвинула бы. Шум скрывает ступени на плавных переходах
     material.toneMapped = false
     material.dithering = true
-    if (material.normalMap) continue
-    material.bumpMap = grain
-    material.bumpScale = FABRIC_BUMP.scale
   }
 }
 
