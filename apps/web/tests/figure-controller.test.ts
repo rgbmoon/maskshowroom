@@ -2,7 +2,7 @@ import { configure, observable, runInAction } from 'mobx'
 import type { Mesh, MeshStandardMaterial, Object3D } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { FIGURE_URL } from '#src/controllers/constants'
+import { FIGURE_URL, FIGURE_WAIT } from '#src/controllers/constants'
 import { FigureController } from '#src/controllers/figure'
 import { ModelLoadError } from '#src/engine/model-load-error'
 import type { ModelFile, ModelLoadOptions } from '#src/engine/types'
@@ -32,16 +32,30 @@ const setup = ({ isTouch = false } = {}) => {
   const store = observable<{ shown: MaskContent | null }>({ shown: null }, {}, { deep: false })
   const [view, room] = [new FigureView(), new RoomView()]
   const setSoles = vi.spyOn(room, 'setSoles')
-  const ticker = { invalidate: vi.fn() }
+  const updates = new Set<(delta: number) => void>()
+  const ticker = {
+    invalidate: vi.fn(),
+    add: (update: (delta: number) => void) => {
+      updates.add(update)
+      return () => updates.delete(update)
+    },
+  }
+  /** Выдаёт кадры, пока их просят, но не дольше `seconds`. */
+  const run = (seconds: number) => {
+    for (let time = 0; time < seconds && updates.size > 0; time += 0.1) for (const update of updates) update(0.1)
+  }
   const window = { matchMedia: (query: string) => ({ matches: isTouch && query.includes('coarse') }) as MediaQueryList }
   const controller = new FigureController(store, loader, view, room, ticker, window)
   controller.mount()
 
   const colorOf = (model: Object3D) =>
     `#${(model.getObjectByName('body') as Mesh<never, MeshStandardMaterial>).material.color.getHexString()}`
+  /** Ждёт фигуру так, как её ждёт готовая маска. */
+  const wait = (signal = new AbortController().signal) => controller.wait(signal)
+  const isVisible = (model: Object3D) => model.getObjectByName('body')!.visible
   const show = (roomColor: string | null) =>
     runInAction(() => (store.shown = roomColor === null ? null : { ...SHOWROOM_FIXTURE, roomColor }))
-  return { loads, view, ticker, controller, setSoles, colorOf, show }
+  return { loads, view, ticker, updates, run, controller, setSoles, colorOf, isVisible, wait, show }
 }
 
 /** Фигура и счётчик её освобождений. */
@@ -67,43 +81,44 @@ describe('FigureController', () => {
   })
 
   it('stays out of sight until the first mask and takes the color of its room', async () => {
-    const { loads, controller, ticker, setSoles, colorOf, show } = setup()
+    const { loads, ticker, setSoles, colorOf, isVisible, wait, show } = setup()
     const { model } = createCounted()
     loads[0].resolve(model)
-    await controller.prepare()
-    expect(model.visible).toBe(false)
+    await wait()
+    expect(isVisible(model)).toBe(false)
     expect(colorOf(model)).toBe(createPalette(NEUTRAL_ROOM_COLOR).figure)
     ticker.invalidate.mockClear()
 
     show('#c08a70')
 
-    expect(model.visible).toBe(true)
+    expect(isVisible(model)).toBe(true)
     expect(colorOf(model)).toBe(createPalette('#c08a70').figure)
     expect(setSoles.mock.lastCall?.[0]).toHaveLength(2)
     expect(ticker.invalidate).toHaveBeenCalled()
   })
 
   it('loads the figure once, whatever happens to the masks', async () => {
-    const { loads, controller, show } = setup()
+    const { loads, controller, isVisible, wait, show } = setup()
     const { model, disposed } = createCounted()
     loads[0].resolve(model)
-    await controller.prepare()
+    await wait()
 
     for (const color of ['#c08a70', '#7090c0', null, '#c08a70']) {
+      controller.prepare()
+      await wait()
       show(color)
-      await controller.prepare()
     }
 
     expect(loads).toHaveLength(1)
-    expect(model.visible).toBe(true)
+    expect(isVisible(model)).toBe(true)
     expect(disposed).not.toHaveBeenCalled()
   })
 
   it('does not hold the mask after a failure and tries again with the next one', async () => {
     const reportError = vi.fn()
     vi.stubGlobal('window', { reportError })
-    const { loads, controller, show } = setup()
-    const waiting = controller.prepare()
+    const { loads, controller, isVisible, wait, show } = setup()
+    const waiting = wait()
     expect(loads).toHaveLength(1)
 
     loads[0].reject(new ModelLoadError('offline'))
@@ -112,21 +127,74 @@ describe('FigureController', () => {
     expect(reportError).not.toHaveBeenCalled()
 
     const { model } = createCounted()
-    const again = controller.prepare()
+    controller.prepare()
+    const again = wait()
     loads[1].resolve(model)
     await again
-    expect(model.visible).toBe(true)
+    show('#7090c0')
+    expect(isVisible(model)).toBe(true)
+  })
+
+  it('lets the mask go alone after a while and comes with one of the next masks', async () => {
+    const { loads, updates, run, setSoles, isVisible, wait, show } = setup()
+    const { model } = createCounted()
+    const first = vi.fn()
+    const waiting = wait().then(first)
+
+    run(FIGURE_WAIT - 0.5)
+    await settle()
+    expect(first).not.toHaveBeenCalled()
+    run(1)
+    await waiting
+    show('#c08a70')
+    // Кадры больше не нужны, и следующая маска уже не ждёт
+    expect(updates.size).toBe(0)
+    await wait()
+
+    // Под маской, которая уже на экране, фигура не возникает
+    loads[0].resolve(model)
+    await settle()
+    expect(isVisible(model)).toBe(false)
+    expect(setSoles.mock.lastCall?.[0]).toEqual([])
+
+    show('#7090c0')
+    expect(isVisible(model)).toBe(true)
+    expect(setSoles.mock.lastCall?.[0]).toHaveLength(2)
+    expect(loads).toHaveLength(1)
+  })
+
+  it('stops waiting as soon as the figure is here or the mask is cancelled', async () => {
+    const { loads, updates, wait } = setup()
+    const cancelled = new AbortController()
+    const [first, second] = [wait(cancelled.signal), wait()]
+    expect(updates.size).toBe(2)
+
+    cancelled.abort()
+    await first
+    expect(updates.size).toBe(1)
+
+    loads[0].resolve(createFigure())
+    await second
+    expect(updates.size).toBe(0)
+  })
+
+  it('does not wait for a mask cancelled before', async () => {
+    const { updates, wait } = setup()
+
+    await wait(AbortSignal.abort())
+
+    expect(updates.size).toBe(0)
   })
 
   it('reports a broken model to the page and frees it', async () => {
     const reportError = vi.fn()
     vi.stubGlobal('window', { reportError })
-    const { loads, controller } = setup()
+    const { loads, wait } = setup()
     const { model, disposed } = createCounted()
     model.getObjectByName('hips')!.name = 'other'
 
     loads[0].resolve(model)
-    await controller.prepare()
+    await wait()
 
     expect(reportError).toHaveBeenCalledOnce()
     expect(disposed).toHaveBeenCalledOnce()
@@ -146,10 +214,10 @@ describe('FigureController', () => {
   })
 
   it('frees the figure and takes its shadows off the floor when destroyed', async () => {
-    const { loads, controller, setSoles, show } = setup()
+    const { loads, controller, setSoles, wait, show } = setup()
     const { model, disposed } = createCounted()
     loads[0].resolve(model)
-    await controller.prepare()
+    await wait()
     show('#c08a70')
 
     controller.destroy()

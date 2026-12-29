@@ -89,18 +89,17 @@ describe('FigureView', () => {
 
   it('appears with the first mask and stays without it, only the cord goes away', () => {
     const view = new FigureView()
-    const model = createFigure()
-    view.setModel(model, FIGURE_RIG)
-    expect(model.visible).toBe(false)
+    view.setModel(createFigure(), FIGURE_RIG)
+    expect(meshOf(view.root, 'body').visible).toBe(false)
+    expect(meshOf(view.root, 'bodyShadow').visible).toBe(false)
     expect(view.soles).toEqual([])
 
     view.setMasked(true)
-    expect(model.visible).toBe(true)
+    expect(meshOf(view.root, 'body').visible).toBe(true)
     expect(meshOf(view.root, 'cord').visible).toBe(true)
     expect(view.soles).toHaveLength(2)
 
     view.setMasked(false)
-    expect(model.visible).toBe(true)
     expect(meshOf(view.root, 'body').visible).toBe(true)
     expect(meshOf(view.root, 'cord').visible).toBe(false)
     expect(meshOf(view.root, 'cordShadow').visible).toBe(false)
@@ -120,6 +119,17 @@ describe('FigureView', () => {
       expect(meshOf(view.root, name).material.color.getHexString()).toBe('205080')
     }
     expect(mask.material.color.getHexString()).toBe('ffffff')
+  })
+
+  it('does not hide the mask that is on before the figure appears', () => {
+    const view = new FigureView()
+    const mask = new Mesh()
+    view.face.add(mask)
+
+    view.setModel(createFigure(), FIGURE_RIG)
+
+    let node: Object3D | null = mask
+    for (; node; node = node.parent) expect(node.visible).toBe(true)
   })
 
   it('carries the mask with the head', () => {

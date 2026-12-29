@@ -30,7 +30,7 @@ export class FigureView {
 
   private readonly color = new Color()
   private figure: Figure | null = null
-  private isMasked = false
+  private isShown = false
 
   constructor() {
     this.root.add(this.face)
@@ -38,10 +38,13 @@ export class FigureView {
 
   /** Концы подошв для тени на полу. Пусто, пока фигуры не видно. */
   get soles(): readonly Sole[] {
-    return this.figure?.model.visible ? this.figure.soles : []
+    return this.figure && this.isShown ? this.figure.soles : []
   }
 
-  /** Ставит модель в стойку и забирает её себе. Если в модели не хватает костей, бросает ошибку и ничего не меняет. */
+  /**
+   * Ставит модель в стойку и забирает её себе. Видно её станет с `setMasked`. Если в модели не хватает костей, бросает
+   * ошибку и ничего не меняет.
+   */
   setModel(model: Object3D, rig: FigureRig): void {
     const bones = findBones(model)
     const joints = jointsOf(model, bones)
@@ -59,8 +62,6 @@ export class FigureView {
     this.face.rotation.set(x, y, z)
 
     this.setColor(`#${this.color.getHexString()}`)
-    model.visible = this.isMasked
-    this.setMasked(this.isMasked)
     this.setOffsets(STILL_BODY)
   }
 
@@ -72,11 +73,11 @@ export class FigureView {
 
   /** Надета ли маска. Фигура появляется вместе с первой и остаётся на сцене; шнур виден только под маской. */
   setMasked(isMasked: boolean): void {
-    this.isMasked = isMasked
     if (!this.figure) return
-    const { model, meshes } = this.figure
-    model.visible ||= isMasked
-    for (const mesh of meshes) if (FIGURE_CORD_MESHES.includes(mesh.name)) mesh.visible = isMasked
+    this.isShown ||= isMasked
+    for (const mesh of this.figure.meshes) {
+      mesh.visible = FIGURE_CORD_MESHES.includes(mesh.name) ? isMasked : this.isShown
+    }
   }
 
   /** Двигает тело относительно стойки. */
@@ -107,6 +108,7 @@ export class FigureView {
     this.figure.model.removeFromParent()
     disposeObject(this.figure.model)
     this.figure = null
+    this.isShown = false
   }
 }
 
@@ -149,6 +151,8 @@ const meshesOf = (model: Object3D): FigureMesh[] => {
 const prepare = (meshes: readonly FigureMesh[]): void => {
   for (const mesh of meshes) {
     const isShadow = FIGURE_SHADOW_MESHES.includes(mesh.name)
+    // Прячем меши, а не модель: на голове может быть маска
+    mesh.visible = false
     if (isShadow) mesh.layers.set(SHADOW_LAYER)
     mesh.castShadow = isShadow
     mesh.receiveShadow = !isShadow

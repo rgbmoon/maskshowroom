@@ -7,6 +7,9 @@ export const FIGURE_URL = {
   touch: new URL('../assets/figure/figure-lite.glb', import.meta.url).href,
 } as const
 
+/** Сколько готовая маска ждёт фигуру, секунды: дальше она показывается одна. */
+export const FIGURE_WAIT = 6
+
 /** Высота лица над полом, метры: столько даёт стойка фигуры. На неё встают свет, камера и маска, пока фигуры нет. */
 export const FACE_HEIGHT = 1.4684
 /** Верх головы над точкой лица, метры. */

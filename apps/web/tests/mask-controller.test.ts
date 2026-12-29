@@ -42,7 +42,7 @@ const setup = () => {
         loads.push({ file, ...options, resolve, reject })
       }),
   }
-  const figure = { prepare: vi.fn(async () => {}) }
+  const figure = { prepare: vi.fn(), wait: vi.fn(async (_signal: AbortSignal) => {}) }
   const controller = new MaskController(store, loader, view, figure, ticker)
   controller.mount()
 
@@ -79,7 +79,7 @@ describe('MaskController', () => {
     const { loads, store, figure, isShown } = setup()
     const { model } = createModel()
     let finishFigure = () => {}
-    figure.prepare.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
+    figure.wait.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
 
     await store.select('a')
     loads[0].resolve(model)
@@ -97,7 +97,7 @@ describe('MaskController', () => {
     const { loads, store, figure, isShown } = setup()
     const [first, second] = [createModel(), createModel()]
     let finishFigure = () => {}
-    figure.prepare.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
+    figure.wait.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
     await store.select('a')
     loads[0].resolve(first.model)
     await store.select('b')
