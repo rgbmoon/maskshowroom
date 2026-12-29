@@ -62,6 +62,93 @@ export type FrameOptions = {
   readonly isLast?: boolean
 }
 
+/** Кадр глазами того, кто его рисует. */
+export type FrameInfo = {
+  /** Идёт следом за прошлым: промежуток между ними — это время кадра, а не пауза. */
+  readonly isConsecutive: boolean
+  /** Сколько кадров в секунду просили в этом промежутке; `Infinity` — каждый. */
+  readonly fps: number
+  /** Картинка в движении: какой-то анимации нужен каждый кадр. */
+  readonly isMoving: boolean
+  /** За этим кадром пойдёт следующий. */
+  readonly hasNext: boolean
+  /** На сцене новое содержимое: кадр платит за его загрузку на видеокарту. */
+  readonly isRenewed: boolean
+}
+
+/** Общие ограничения для всех анимаций. */
+export type FrameLimits = {
+  /** Потолок частоты в эту минуту. */
+  readonly fps: () => number
+  /** Можно ли тратить кадры на движение, которого посетитель не вызывал. */
+  readonly isIdleAllowed: boolean
+}
+
+/** Ступень качества. */
+export type QualityLevel = {
+  /** Точек канваса на CSS-пиксель, не больше. */
+  readonly pixelRatio: number
+  /** Сторона карты тени, доля от полной. */
+  readonly shadowShare: number
+  /** Раз во сколько кадров тень рисуется заново. */
+  readonly shadowEvery: number
+  /** Потолок частоты; под пальцем он не действует. */
+  readonly fps: number
+  readonly isIdleAllowed: boolean
+}
+
+/** Ступень на этом экране: номер в общей лестнице и действительная плотность. */
+export type QualityStep = QualityLevel & { readonly level: number }
+
+/** Нарисованный кадр для судьи. Время — миллисекунды. */
+export type FrameReport = Pick<FrameInfo, 'fps' | 'isMoving'> & {
+  readonly time: number
+  /** Сколько прошло с прошлого кадра. */
+  readonly duration: number
+  readonly isHeld: boolean
+}
+
+/** Канвас, которым управляет лестница качества. */
+export type AdjustableCanvas = {
+  setPixelRatio: (pixelRatio: number) => void
+  draw: (hasFreshShadow: boolean) => void
+  /** Ждёт, пока видеокарта закончит кадр. */
+  finish: () => void
+  /** Сколько треугольников было в последнем кадре вместе с тенью. */
+  readonly triangles: number
+}
+
+/** Лампа, у которой меняется размер карты тени. */
+export type ShadowLamp = {
+  /** Доля от полного размера. */
+  setShadowShare: (share: number) => void
+}
+
+/** Из чего складывается цена кадра. */
+export type FrameLoad = Pick<QualityLevel, 'pixelRatio'> & {
+  /** Сторона карты тени, доля от полной; 0 — в этом кадре тень прежняя. */
+  readonly shadowShare: number
+  readonly triangles: number
+}
+
+/** Во сколько мс обходится кадр: постоянная часть, миллион точек и миллион треугольников. */
+export type PhoneModel = {
+  readonly script: number
+  readonly megapixel: number
+  readonly megatriangle: number
+  /** С секунды `from` за `duration` секунд всё становится в `factor` раз дольше. */
+  readonly heat: { readonly from: number; readonly duration: number; readonly factor: number } | null
+}
+
+/** Проверка руками: закреплённая ступень или телефон, который изображает компьютер. */
+export type QualityRehearsal = {
+  readonly level: number | null
+  /** Тянет кадр, начатый в `from`, до длины, которая была бы на телефоне. */
+  readonly holdFrame: (load: FrameLoad, from: number) => void
+  /** Узнаёт о каждом кадре на экране. */
+  readonly report: (step: QualityStep) => void
+}
+
 /** Что делает посетитель на сцене. Расстояния — CSS-пиксели, время — секунды. */
 export type GestureHandlers = {
   /** Палец или кнопка мыши легли на сцену. */

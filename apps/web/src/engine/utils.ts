@@ -2,6 +2,10 @@ import { ShaderChunk } from 'three'
 import type { BufferGeometry, Material, Object3D, Skeleton, Texture, TextureSource } from 'three'
 
 import {
+  PHONE_SCREEN,
+  PHONE_SHADOW,
+  PIXEL_RATIO_MAX,
+  QUALITY_LEVELS,
   TONE_MAPPING,
   TONE_MAPPING_PLACEHOLDER,
   WHEEL_LINE,
@@ -10,7 +14,7 @@ import {
   WHEEL_RATE,
   WHEEL_STEP_MAX,
 } from './constants'
-import type { GesturePoint } from './types'
+import type { FrameLoad, GesturePoint, PhoneModel, QualityStep } from './types'
 
 /**
  * Ставит свою кривую вместо пустой `CustomToneMapping`. Вызывается до первой отрисовки: собранный шейдер уже не
@@ -72,4 +76,34 @@ export const wheelFactor = ({ deltaY, deltaMode, ctrlKey }: WheelEvent): number 
   const pixels = deltaY * [1, WHEEL_LINE, WHEEL_PAGE][deltaMode]
   const step = -pixels * (ctrlKey ? WHEEL_PINCH_RATE : WHEEL_RATE)
   return Math.exp(Math.min(WHEEL_STEP_MAX, Math.max(-WHEEL_STEP_MAX, step)))
+}
+
+/** Лестница качества для экрана такой плотности: без ступеней, которые на нём ничего не меняют. */
+export const qualitySteps = (pixelRatio: number): readonly QualityStep[] => {
+  const steps: QualityStep[] = []
+  for (const [level, settings] of QUALITY_LEVELS.entries()) {
+    const step = { ...settings, level, pixelRatio: Math.min(settings.pixelRatio, pixelRatio, PIXEL_RATIO_MAX) }
+    const last = steps.at(-1)
+    if (!last || !isSameQuality(step, last)) steps.push(step)
+  }
+  return steps
+}
+
+const isSameQuality = (a: QualityStep, b: QualityStep): boolean =>
+  a.pixelRatio === b.pixelRatio &&
+  a.shadowShare === b.shadowShare &&
+  a.shadowEvery === b.shadowEvery &&
+  a.fps === b.fps &&
+  a.isIdleAllowed === b.isIdleAllowed
+
+/** Сколько мс длится такой кадр на телефоне, который работает уже столько секунд. */
+export const phoneFrameTime = (
+  { script, megapixel, megatriangle, heat }: PhoneModel,
+  { pixelRatio, shadowShare, triangles }: FrameLoad,
+  seconds: number
+): number => {
+  const screen = PHONE_SCREEN.width * PHONE_SCREEN.height * pixelRatio ** 2
+  const shadow = (PHONE_SHADOW.size * shadowShare) ** 2 * PHONE_SHADOW.pixelCost
+  const warmth = heat ? Math.min(1, Math.max(0, (seconds - heat.from) / heat.duration)) * (heat.factor - 1) : 0
+  return (script + (megapixel * (screen + shadow) + megatriangle * triangles) / 1e6) * (1 + warmth)
 }
