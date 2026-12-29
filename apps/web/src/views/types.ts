@@ -100,7 +100,7 @@ export type BodyOffsets = {
   /** Перенос веса вбок и подсед. */
   readonly shift: number
   readonly drop: number
-  /** Вдох, от 0 до 1. */
+  /** Дыхание: от −1 на выдохе до 1 на вдохе. */
   readonly breath: number
   /** Подъём плеча. */
   readonly shrugL: number

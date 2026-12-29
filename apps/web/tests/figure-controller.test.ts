@@ -44,7 +44,22 @@ const setup = ({ isTouchDevice = false } = {}) => {
   const run = (seconds: number) => {
     for (let time = 0; time < seconds && updates.size > 0; time += 0.1) for (const update of updates) update(0.1)
   }
-  const controller = new FigureController(store, loader, view, room, ticker, isTouchDevice)
+  const page = { matchMedia: () => Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList }
+  const gestures = { watchPointer: () => () => {} }
+  const camera = { view: { turn: 0, zoom: 0, face: { x: 0, y: 0 }, height: 900 } }
+  // Здесь фигура стоит: движение проверяет figure-motion.test.ts
+  const controller = new FigureController(
+    store,
+    loader,
+    view,
+    room,
+    ticker,
+    isTouchDevice,
+    { turn: 0, tilt: 0, zoom: 0 },
+    gestures,
+    camera,
+    page
+  )
   controller.mount()
 
   const colorOf = (model: Object3D) =>

@@ -23,7 +23,7 @@ import {
   WHEEL_IDLE,
   ZOOM_BACKTRACK,
 } from './constants'
-import type { Motion, Size } from './types'
+import type { Motion, Size, StageView } from './types'
 import {
   clamp,
   frameAt,
@@ -100,6 +100,23 @@ export class CameraController extends LiveController {
         else this.returnToStart()
       }
     )
+  }
+
+  /** Что на экране сейчас. */
+  get view(): StageView {
+    const { size } = this
+    const { insets } = this.store
+    const zone = freeZone({ ...size, insets })
+    const frame = frameAt(this.zoom.value, zone.width / zone.height)
+    return {
+      turn: this.turn.value,
+      zoom: this.zoom.value,
+      face: {
+        x: insets.left + zone.width * (0.5 + frame.shift),
+        y: insets.top + zone.height * (0.5 + frame.centerY / frame.height),
+      },
+      height: size.height,
+    }
   }
 
   /** Размер канваса в CSS-пикселях. */

@@ -334,6 +334,32 @@ describe('CameraController: the zoom', () => {
   })
 })
 
+describe('CameraController: the view for the figure', () => {
+  it.each([
+    { width: 1440, height: 900, zoom: 0, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    { width: 390, height: 844, zoom: -1, insets: { top: 60, right: 0, bottom: 120, left: 0 } },
+    { width: 1200, height: 700, zoom: 1.3, insets: { top: 0, right: 0, bottom: 0, left: 300 } },
+  ])('knows where the face is on the screen: $width × $height', ({ width, height, zoom, insets }) => {
+    const { store, controller, settle, project, turn } = createViewStage({ width, height })
+    store.setInsets(insets)
+    store.zoomTo(zoom)
+    store.turnBy(1)
+    store.tiltBy(0.3)
+    settle()
+
+    const face = project(0, 0)
+    expect(controller.view).toEqual({
+      turn: turn(),
+      zoom,
+      height,
+      face: {
+        x: expect.closeTo(((face.x + 1) / 2) * width, 6) as unknown,
+        y: expect.closeTo(((1 - face.y) / 2) * height, 6) as unknown,
+      },
+    })
+  })
+})
+
 describe('CameraController: frames', () => {
   it('gives the same view at 30, 60 and 120 frames per second', () => {
     const views = [30, 60, 120].map((rate) => {

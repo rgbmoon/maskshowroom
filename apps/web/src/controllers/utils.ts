@@ -117,6 +117,24 @@ export const glide = ({ value }: Motion, target: number, friction: number, delta
   return settle({ value: target + distance, velocity: -friction * distance }, target, friction)
 }
 
+/** Плавный предел: у края звено тяжелеет, а не упирается. */
+export const soften = (value: number, limit: number): number => limit * Math.tanh(value / limit)
+
+/** Доля пути, которую показатель со скоростью `rate`, 1/с, проходит к цели за шаг. */
+export const approach = (rate: number, delta: number): number => 1 - Math.exp(-rate * delta)
+
+/** Плавный переход от 0 до 1 между `from` и `to`. */
+export const smoothstep = (value: number, from: number, to: number): number => {
+  const share = clamp((value - from) / (to - from), 0, 1)
+  return share * share * (3 - 2 * share)
+}
+
+/** Синус с периодом в секундах. */
+export const wave = (time: number, period: number): number => Math.sin((2 * Math.PI * time) / period)
+
+/** Угол без полных оборотов, от −π до π. */
+export const unwind = (angle: number): number => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI))
+
 const settle = (motion: Motion, target: number, rate: number): Motion => {
   const isResting = Math.abs(motion.value - target) < REST_DISTANCE && Math.abs(motion.velocity) < REST_DISTANCE * rate
   return isResting ? restAt(target) : motion

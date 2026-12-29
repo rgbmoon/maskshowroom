@@ -38,9 +38,11 @@ export const decodePng = async (page: Page, png: Buffer): Promise<Picture> => {
 }
 
 /** Где на экране стоит цвет маски: доли ширины и высоты и доля площади. `null` — цвета нет. */
-export const findColor = async (page: Page, color: Rgb, tolerance = 3): Promise<MaskArea | null> => {
-  const { width, height, data } = await capture(page)
+export const findColor = async (page: Page, color: Rgb, tolerance = 3): Promise<MaskArea | null> =>
+  areaOf(await capture(page), color, tolerance)
 
+/** То же на готовом снимке. */
+export const areaOf = ({ width, height, data }: Picture, color: Rgb, tolerance = 3): MaskArea | null => {
   const area = { left: width, right: -1, top: height, bottom: -1, count: 0 }
   for (let i = 0; i < width * height; i++) {
     if (color.some((value, channel) => Math.abs(data[i * 4 + channel] - value) > tolerance)) continue

@@ -19,6 +19,8 @@ import { findColor } from './screen'
 const isOnScreen = async (page: Page, { color }: Mask) => (await findColor(page, color)) !== null
 
 test('shows the chosen mask whole, in its own colors, on any screen', async ({ page }) => {
+  // Живая фигура рисуется без перерыва, и снимки ждут процессор. Движение проверяет motion.spec.ts
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const [red, green] = await createMasks(page)
   await serveMasks(page, [red, green])
   await page.goto('/')
@@ -121,6 +123,8 @@ test('reports an error when the renewed link is refused too', async ({ page }) =
 test('does not grow the video memory over 20 changes and keeps the canvas', async ({ page }) => {
   // Двадцать смен с программной отрисовкой занимают большую часть обычного лимита
   test.setTimeout(90_000)
+  // Память занимают модели, а не движение: стоящая фигура не тратит время на лишние кадры
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const masks = [...(await createMasks(page)), createLacquerMask(), createLitMask()]
   await serveMasks(page, masks)
   await installGlProbe(page)
@@ -143,6 +147,8 @@ test('does not grow the video memory over 20 changes and keeps the canvas', asyn
 })
 
 test('draws nothing while the scene stands still', async ({ page }) => {
+  // Живая фигура шевелится и сама
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const [red] = await createMasks(page)
   await serveMasks(page, [red])
   await installGlProbe(page)

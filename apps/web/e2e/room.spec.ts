@@ -23,6 +23,9 @@ import { capture } from './screen'
 import type { Picture } from './screen'
 import { changedArea } from './view-hands'
 
+// Здесь важны цвет, тень и отражения, а не движение: фигура стоит, и снимки можно сравнивать. Живую проверяет motion.spec.ts
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
 /** Показывает маску и ждёт кадра с ней: дальше страницу снимают. */
 const show = async (page: Page, mask: Mask) => {
   await showMask(page, mask)

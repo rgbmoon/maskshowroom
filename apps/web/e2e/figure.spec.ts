@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 
 import { installGlProbe, liveObjects, waitFrames } from './gl-probe'
-import { createLitMask, createMasks, maskButton, serveMasks, showMask } from './masks'
+import { FIGURE_FILE, createLitMask, createMasks, maskButton, refuse, serveMasks, showMask } from './masks'
 import type { Mask } from './masks'
 import { capture, findColor } from './screen'
 import { changedArea, drag, settledArea, waitStill } from './view-hands'
+
+// Здесь важны место фигуры и её загрузка, а не движение: фигура стоит, и снимки можно сравнивать. Живую проверяет motion.spec.ts
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
@@ -15,15 +18,13 @@ const prepare = async (page: Page, masks: Mask[], answer = (route: Route) => rou
   const files: string[] = []
   await serveMasks(page, masks)
   await installGlProbe(page)
-  await page.route(/\/assets\/figure-[^/]*\.glb$/, async (route) => {
+  await page.route(FIGURE_FILE, async (route) => {
     files.push(new URL(route.request().url()).pathname)
     await answer(route)
   })
   await page.goto('/')
   return files
 }
-
-const refuse = (route: Route) => route.fulfill({ status: 500, body: '' })
 
 const showFullPlan = async (page: Page, { width, height }: { width: number; height: number }) => {
   await page.mouse.move(width / 2, height / 2)

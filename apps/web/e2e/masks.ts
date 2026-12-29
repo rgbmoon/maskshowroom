@@ -110,6 +110,11 @@ export const createDarkMask = (): Mask => ({
   glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.02, 0.05, 0.03], roughness: 0.6 }),
 })
 
+/** Адрес модели фигуры в сборке. */
+export const FIGURE_FILE = /\/assets\/figure-[^/]*\.glb$/
+
+export const refuse = (route: Route): Promise<void> => route.fulfill({ status: 500, body: '' })
+
 /** Чем на странице выбирают маску: плитка списка или ячейка ряда. */
 export const maskButton = (page: Page, title: string): Locator => page.getByRole('link', { name: title, exact: true })
 

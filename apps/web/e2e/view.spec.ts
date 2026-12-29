@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { AdminApi } from './admin-api'
 import { titleInput } from './admin-page'
 import { drawCalls, installGlProbe, waitFrames } from './gl-probe'
-import { createMasks, serveMasks, showMask } from './masks'
+import { FIGURE_FILE, createMasks, refuse, serveMasks, showMask } from './masks'
 import type { Mask } from './masks'
 import { createFingers, drag, settledArea, throwBy } from './view-hands'
 
@@ -14,8 +14,20 @@ const PHONE = { width: 390, height: 844 }
 /** Высота кадра на близком плане и маски в нём, метры. */
 const CLOSE_HEIGHT = 0.76
 
+/**
+ * Камеру проверяем без фигуры: живая голова сама поворачивает маску к курсору и дышит, и по маске уже не видно, куда
+ * привела камера. Пружины и инерция камеры при этом настоящие. С фигурой маска стоит там же, это проверяет
+ * figure.spec.ts.
+ */
+const removeFigure = (page: Page) => page.route(FIGURE_FILE, refuse)
+
 /** Красная коробка 0,26 × 0,208 × 0,104 м: по ширине силуэта виден поворот, по высоте — масштаб. */
-const openRed = async (page: Page, size: { width: number; height: number }): Promise<Mask> => {
+const openRed = async (
+  page: Page,
+  size: { width: number; height: number },
+  { hasFigure = false } = {}
+): Promise<Mask> => {
+  if (!hasFigure) await removeFigure(page)
   const [red, green] = await createMasks(page)
   await serveMasks(page, [red, green])
   await installGlProbe(page)
@@ -114,7 +126,7 @@ test('glides after a throw and then draws nothing', async ({ page }) => {
 
 test('leaves only the turn and the zoom with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const red = await openRed(page, DESKTOP)
+  const red = await openRed(page, DESKTOP, { hasFigure: true })
   const close = await settledArea(page, red.color)
 
   // Бросок поворачивает только на путь мыши
@@ -141,6 +153,7 @@ test('does not touch the form next to the stage in the admin panel', async ({ pa
   const api = new AdminApi()
   api.isSignedIn = true
   await api.install(page)
+  await removeFigure(page)
   await installGlProbe(page)
   api.add(red)
   await page.setViewportSize({ width: 1200, height: 420 })
