@@ -1,7 +1,9 @@
 import { Logger, WebIO } from '@gltf-transform/core'
-import type { Document, vec3 } from '@gltf-transform/core'
+import type { Document, Node, vec3 } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { MeshoptDecoder } from 'meshoptimizer'
+
+import { SHADOW_NODE_NAME } from '@maskshowroom/contracts/constants'
 
 /** Читает готовый GLB библиотекой, мимо проверок приложения: так его увидит браузер. */
 export const readModel = async (glb: Uint8Array): Promise<Document> => {
@@ -13,11 +15,28 @@ export const readModel = async (glb: Uint8Array): Promise<Document> => {
     .readBinary(glb)
 }
 
-/** Треугольники сцены: по три точки в координатах сцены. */
-export const listTriangles = (document: Document): vec3[][] => {
+/** Видимые треугольники сцены: по три точки в координатах сцены. */
+export const listTriangles = (document: Document): vec3[][] =>
+  trianglesOf(
+    document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getName() !== SHADOW_NODE_NAME)
+  )
+
+/** Треугольники копии для тени; копии нет — пусто. */
+export const listShadowTriangles = (document: Document): vec3[][] =>
+  trianglesOf(
+    document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getName() === SHADOW_NODE_NAME)
+  )
+
+const trianglesOf = (nodes: Node[]): vec3[][] => {
   const triangles: vec3[][] = []
 
-  for (const node of document.getRoot().listNodes()) {
+  for (const node of nodes) {
     const m = node.getWorldMatrix()
     for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
       const position = primitive.getAttribute('POSITION')
@@ -43,13 +62,13 @@ export const listTriangles = (document: Document): vec3[][] => {
  * Площади, обведённые краями поверхности, на плоскости XY: у личины это внешний край и прорези глаз. Разошедшийся шов
  * или стык частей дал бы лишний край.
  */
-export const listBorders = (document: Document): number[] => {
+export const listBorders = (triangles: vec3[][]): number[] => {
   const keyOf = (point: vec3): string => point.map((value) => value.toFixed(5)).join()
   const points = new Map<string, vec3>()
   /** Рёбра без пары: у внутреннего ребра есть встречное. */
   const edges = new Map<string, [string, string]>()
 
-  for (const triangle of listTriangles(document)) {
+  for (const triangle of triangles) {
     const keys = triangle.map((point) => {
       const key = keyOf(point)
       points.set(key, point)

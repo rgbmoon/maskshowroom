@@ -3,6 +3,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 
 import { processModel } from '#src/models/processing/process-model'
+import { SHADOW_NODE_NAME } from '@maskshowroom/contracts/constants'
 
 import { unpackGlb } from '../../fixtures/glb'
 import { createMarkedJpeg, createPng } from '../../fixtures/images'
@@ -86,7 +87,9 @@ describe('следы автора', () => {
 
       expect(countMarkers(file)).toBe(0)
       expect(json.asset).toEqual({ version: '2.0' })
-      expect(JSON.stringify(json)).not.toMatch(/"(name|extras|copyright|generator)"/)
+      expect(JSON.stringify(json)).not.toMatch(/"(extras|copyright|generator)"/)
+      // Единственное имя — наше: по нему сайт находит копию для тени
+      expect(JSON.stringify(json).match(/"name":[^,}]*/g)).toEqual([`"name":"${SHADOW_NODE_NAME}"`])
 
       expect(json.images).toHaveLength(2)
       for (const { bufferView } of json.images ?? []) {

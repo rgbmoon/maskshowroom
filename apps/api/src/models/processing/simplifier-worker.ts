@@ -32,7 +32,7 @@ const simplify = (task: SimplifyTask): SimplifiedMesh => {
   const points = MeshoptSimplifier.generatePositionRemap(position, 3)
   // У гладкой сетки вершин вдвое меньше, чем треугольников, а у гранёной — втрое больше: у каждой грани свои нормали
   const isFaceted = position.length / 3 > triangles
-  const vertices = isFaceted ? smoothFacets(points, attributes) : Uint32Array.from(points.keys())
+  const vertices = attributes.length === 0 ? points : listDistinct(points, attributes, isFaceted)
   const used = listUsed(task.indices, vertices)
 
   // Сетка только из нужных вершин: память счёта зависит от их числа, а не от числа треугольников
@@ -69,6 +69,10 @@ const simplify = (task: SimplifyTask): SimplifiedMesh => {
     normal: isFaceted ? (attributes.find(({ kind }) => kind === 'NORMAL')?.values ?? null) : null,
   }
 }
+
+/** Вершина, которая заменяет каждую: у гранёной сетки соседние грани сшиваются, у гладкой вершины остаются свои. */
+const listDistinct = (points: Uint32Array, attributes: VertexAttribute[], isFaceted: boolean): Uint32Array =>
+  isFaceted ? smoothFacets(points, attributes) : Uint32Array.from(points.keys())
 
 /**
  * Сшивает гранёную сетку: вершины одной точки, у которых всё одинаково, а нормали расходятся слабо, заменяет одной со

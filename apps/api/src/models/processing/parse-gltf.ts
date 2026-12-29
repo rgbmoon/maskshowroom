@@ -46,7 +46,8 @@ const ATTRIBUTE_TYPES: Record<string, readonly Accessor['type'][]> = {
 export const parseGltf = ({ json, bin }: GlbContent, { limits }: CheckOptions = { limits: true }): ParsedModel => {
   assertNoExternalReferences(json)
 
-  const gltf = gltfSchema.parse(json)
+  const source = gltfSchema.parse(json)
+  const gltf = limits ? withoutShadowCopy(source) : source
   assertExtensions(gltf)
   if (limits) assertCounts(gltf)
 
@@ -94,6 +95,25 @@ export const parseGltf = ({ json, bin }: GlbContent, { limits }: CheckOptions = 
     ]) as ParsedModel['resources'],
   }
 }
+
+/**
+ * Копию для тени сервер делает сам. В загруженном файле она бывает, если это готовая модель сайта: без имени копия стала
+ * бы видимой частью маски. У остальных узлов с таким именем пропадает только имя.
+ */
+const withoutShadowCopy = (gltf: Gltf): Gltf => ({
+  ...gltf,
+  nodes: gltf.nodes.map(({ name, ...node }) =>
+    name !== undefined && node.mesh !== undefined && isBareShape(gltf.meshes[node.mesh])
+      ? { ...node, mesh: undefined }
+      : node
+  ),
+})
+
+const isBareShape = (mesh: Gltf['meshes'][number] | undefined): boolean =>
+  mesh !== undefined &&
+  mesh.primitives.every(
+    ({ material, attributes }) => material === undefined && Object.keys(attributes).join() === 'POSITION'
+  )
 
 /** Элемент по ссылке из файла. Ссылка мимо массива — битый файл. */
 const at = <T>(items: readonly T[], index: number): T => {

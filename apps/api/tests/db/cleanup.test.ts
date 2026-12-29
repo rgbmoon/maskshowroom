@@ -66,11 +66,11 @@ describe('уборка', () => {
     return id
   }
 
-  const upload = async () => {
+  const upload = async (mask = createMask()) => {
     const response = await api.request('/api/admin/models', {
       method: 'POST',
       cookie,
-      body: createMask().build(),
+      body: mask.build(),
       headers: { 'Content-Type': 'model/gltf-binary' },
     })
     return uploadedModelSchema.parse(await response.json())
@@ -183,6 +183,42 @@ describe('уборка', () => {
 
     expect(await api.database.db.$count(models)).toBe(1)
     expect(await filesIn('models')).toEqual([name])
+  })
+
+  it('маска, загруженная до копии для тени, цела, пока шоурум не перейдёт на новый файл', async () => {
+    await put('images', hash('1'), OLD)
+    const old = await addModel('a', OLD, { preview: hash('1') })
+    const [showroom] = await api.database.db
+      .insert(showrooms)
+      .values({ title: 'Mask', modelId: old })
+      .returning({ id: showrooms.id })
+    // Тот же файл автора теперь даёт другие байты, и это другая модель
+    const renewed = await upload(createMask({ cells: 80 }))
+
+    await cleanup()
+    expect(renewed.id).not.toBe(old)
+    expect(await filesIn('models')).toHaveLength(2)
+    expect(await filesIn('images')).toEqual([hash('1')])
+
+    const response = await api.request(`/api/admin/showrooms/${showroom.id}`, {
+      method: 'PATCH',
+      cookie,
+      body: { modelId: renewed.id },
+    })
+    expect(response.status).toBe(200)
+    // Снятая с шоурума модель живёт ещё сутки
+    await cleanup()
+    expect(await api.database.db.$count(models)).toBe(2)
+    await api.database.db
+      .update(models)
+      .set({ createdAt: hoursAgo(OLD) })
+      .where(eq(models.id, old))
+    await cleanup()
+
+    const rows = await api.database.db.select({ id: models.id, sha256: models.sha256 }).from(models)
+    expect(rows.map(({ id }) => id)).toEqual([renewed.id])
+    expect(await filesIn('models')).toEqual([rows[0].sha256])
+    expect(await filesIn('images')).toEqual([])
   })
 
   it('загрузка того же файла во время уборки не остаётся без файла', async () => {

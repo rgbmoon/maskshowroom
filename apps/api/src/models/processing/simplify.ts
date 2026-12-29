@@ -61,6 +61,9 @@ const listParts = (document: Document): Part[] => {
     .listMeshes()
     .flatMap((mesh) => {
       const owners = nodes.filter((node) => node.getMesh() === mesh)
+      // Копия для тени уже упрощена
+      if (owners.length === 0) return []
+
       const primitives = listSurfaces(mesh)
       const joints = findJoints(primitives)
 

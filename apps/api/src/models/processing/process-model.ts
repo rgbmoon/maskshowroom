@@ -11,6 +11,7 @@ import { readGlb } from './glb'
 import { createLightModel } from './light-model'
 import { parseGltf } from './parse-gltf'
 import { pickRoomColor } from './room-color'
+import { addShadowCopy } from './shadow-copy'
 import { measureSurfaceColors } from './surface-colors'
 import { checkTextures, compressTextures, listLargeTextures } from './textures'
 import type { ProcessedModel } from './types'
@@ -45,6 +46,8 @@ const createFullModel = async (input: Uint8Array) => {
   const { length: resized } = await listLargeTextures(document, maxSide)
 
   await compressTextures(document, { maxSide })
+  // После цвета комнаты: копия закрыла бы собой площадь маски. Лёгкой версии она достаётся отсюда же
+  await addShadowCopy(document)
   await compressGeometry(document)
 
   return {

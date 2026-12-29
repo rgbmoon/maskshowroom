@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { SHADOW_NODE_NAME } from '@maskshowroom/contracts/constants'
+
 // Схема — белый список. `z.object` отбрасывает незнакомые поля, поэтому имена, `extras`, авторство, камеры, свет, анимации
 // и чужие расширения до библиотеки не доходят. Новое поле попадает в результат, только если его сюда добавить.
 
@@ -167,6 +169,8 @@ const attributes = z
   .pipe(z.record(z.string(), index))
 
 const node = z.object({
+  // Чужие имена дальше не идут, а по этому сайт находит копию для тени
+  name: z.literal(SHADOW_NODE_NAME).optional().catch(undefined),
   children: z.array(index).optional(),
   mesh: index.optional(),
   skin: index.optional(),

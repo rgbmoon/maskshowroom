@@ -64,7 +64,7 @@ export interface VertexAttribute {
   weight: number
 }
 
-/** Сетка и пределы для упрощения. */
+/** Сетка и пределы для упрощения. Без `attributes` важна только форма: вершины одной точки сшиваются. */
 export interface SimplifyTask {
   indices: Uint32Array<ArrayBuffer>
   position: Float32Array
@@ -76,6 +76,12 @@ export interface SimplifyTask {
   accepted: number
   /** Наибольшее отклонение в долях габарита сетки. */
   tolerance: number
+}
+
+/** Сетка без свойств: только точки и треугольники. */
+export interface BareShape {
+  position: Float32Array<ArrayBuffer>
+  indices: Uint32Array<ArrayBuffer>
 }
 
 export interface SimplifiedMesh {

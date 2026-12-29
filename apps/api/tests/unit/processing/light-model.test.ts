@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 import { LIGHT_ACCEPTED_TRIANGLES } from '#src/models/processing/constants'
 import { processModel } from '#src/models/processing/process-model'
-import { LIGHT_MAX_TRIANGLES, LIGHT_TEXTURE_MAX_SIDE, MODEL_TEXTURE_MAX_SIDE } from '@maskshowroom/contracts/constants'
+import {
+  LIGHT_MAX_TRIANGLES,
+  LIGHT_TEXTURE_MAX_SIDE,
+  MODEL_TEXTURE_MAX_SIDE,
+  SHADOW_NODE_NAME,
+} from '@maskshowroom/contracts/constants'
 
 import { createFace, EYES_AREA, faceDepth, splitFace, toFacets, uvAt } from '../../fixtures/face'
 import { GlbBuilder } from '../../fixtures/glb'
@@ -41,6 +46,7 @@ const measureErrors = (document: Document) => {
   const errors = { shape: [] as number[], normal: [] as number[], uv: [] as number[] }
 
   for (const node of document.getRoot().listNodes()) {
+    if (node.getName() === SHADOW_NODE_NAME) continue
     const m = node.getWorldMatrix()
     for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
       const indices = primitive.getIndices()!.getArray()!
@@ -90,8 +96,8 @@ describe('лёгкая версия: форма', () => {
   ])('%s сохраняет прорези, край, нормали и развёртку', async (_name, surface) => {
     const { light, report, document } = await lightOf(maskOf(surface))
     const count = listTriangles(document).length
-    const borders = listBorders(document)
-    const [outline] = listBorders(await readModel(maskOf(FACE))).slice(-1)
+    const borders = listBorders(listTriangles(document))
+    const [outline] = listBorders(listTriangles(await readModel(maskOf(FACE)))).slice(-1)
     const { shape, normal, uv } = measureErrors(document)
 
     expect(count).toBeLessThanOrEqual(LIGHT_MAX_TRIANGLES)
@@ -124,7 +130,7 @@ describe('лёгкая версия: форма', () => {
     const { document } = await lightOf(builder.build())
 
     expect(listTriangles(document).length).toBeLessThanOrEqual(LIGHT_MAX_TRIANGLES)
-    expect(listBorders(document)).toHaveLength(3)
+    expect(listBorders(listTriangles(document))).toHaveLength(3)
   })
 
   it('считает каждый показ меша, а не только сам меш', async () => {

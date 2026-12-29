@@ -15,6 +15,12 @@ export const LIGHT_MAX_TRIANGLES = 60_000
 /** Наибольшая сторона текстуры в лёгкой версии. */
 export const LIGHT_TEXTURE_MAX_SIDE = 2048
 
+/**
+ * Узел с лёгкой копией маски, которая только бросает тень. Сервер кладёт его в модель, сайт узнаёт по имени: остальные
+ * имена сервер удаляет. Только буквы и подчёркивание: другие знаки загрузчик three.js меняет.
+ */
+export const SHADOW_NODE_NAME = 'mask_shadow'
+
 export const MODEL_CONTENT_TYPE = 'model/gltf-binary'
 
 /** Миниатюра — снимок сцены. JPEG, потому что WebP из канваса умеют кодировать не все браузеры. */

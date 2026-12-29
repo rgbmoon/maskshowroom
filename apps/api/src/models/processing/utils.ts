@@ -1,6 +1,7 @@
 import type { Accessor, Document, Node, Primitive } from '@gltf-transform/core'
 
 import { DomainError } from '#src/domain-error'
+import { SHADOW_NODE_NAME } from '@maskshowroom/contracts/constants'
 
 /** Файл повреждён. Причина нужна журналу, автору маски её не показываем. */
 export const corrupted = (cause?: unknown): DomainError => {
@@ -40,22 +41,26 @@ export const countTriangles = (mode: number, vertices: number): number => {
   return 0
 }
 
-/** Треугольники, которые рисует сцена: меш, показанный несколькими узлами, считается столько же раз. */
+/**
+ * Треугольники, которые видно на сцене: меш, показанный несколькими узлами, считается столько же раз, а копия для тени —
+ * ни разу.
+ */
 export const countSceneTriangles = (document: Document): number =>
   listSceneNodes(document)
     .flatMap((node) => node.getMesh()?.listPrimitives() ?? [])
     .reduce((total, primitive) => total + countPrimitiveTriangles(primitive), 0)
 
+/** Узлы сцены, кроме копии для тени: её на экране не видно. */
 export const listSceneNodes = (document: Document): Node[] => {
   const nodes: Node[] = []
   for (const scene of document.getRoot().listScenes()) scene.traverse((node) => nodes.push(node))
-  return nodes
+  return nodes.filter((node) => node.getName() !== SHADOW_NODE_NAME)
 }
 
 export const countPrimitiveTriangles = (primitive: Primitive): number =>
   countTriangles(primitive.getMode(), (primitive.getIndices() ?? primitive.getAttribute('POSITION'))?.getCount() ?? 0)
 
-/** Вызывает `visit` с номерами вершин каждого треугольника. Порядок обхода вершин не важен: нужны площадь и цвет. */
+/** Вызывает `visit` с номерами вершин каждого треугольника. У всех треугольников одна сторона — лицевая. */
 export const forEachTriangle = (
   primitive: Primitive,
   position: Accessor,
@@ -68,6 +73,8 @@ export const forEachTriangle = (
 
   for (let i = 0; i < count; i++) {
     if (mode === TRIANGLES) visit(at(i * 3), at(i * 3 + 1), at(i * 3 + 2))
-    else visit(at(mode === TRIANGLE_FAN ? 0 : i), at(i + 1), at(i + 2))
+    else if (mode === TRIANGLE_FAN) visit(at(0), at(i + 1), at(i + 2))
+    // В полосе каждый второй треугольник обходится наоборот
+    else visit(at(i), at(i + 1 + (i % 2)), at(i + 2 - (i % 2)))
   }
 }
