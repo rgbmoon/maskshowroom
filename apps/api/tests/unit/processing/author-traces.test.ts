@@ -74,7 +74,7 @@ const countMarkers = (bytes: Uint8Array): number => Buffer.from(bytes).toString(
 
 describe('следы автора', () => {
   it('исчезают из JSON, двоичной части и текстур и полной версии, и лёгкой', async () => {
-    const source = await createMarkedMask(180)
+    const source = await createMarkedMask(215)
     // Без этого тест прошёл бы и на модели, куда метка не попала
     expect(countMarkers(source)).toBeGreaterThan(40)
 

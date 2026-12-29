@@ -171,6 +171,24 @@ describe('лёгкая версия: когда она нужна', () => {
     expect(light).toBeNull()
   })
 
+  it('не нужна, когда весит не меньше полной, а треугольников у полной терпимо', async () => {
+    const triangles = 180 ** 2 * 2
+    const { light, report } = await processModel(createMask({ cells: 180 }).build())
+
+    expect(triangles).toBeGreaterThan(LIGHT_MAX_TRIANGLES)
+    expect(triangles).toBeLessThan(LIGHT_ACCEPTED_TRIANGLES)
+    expect(report.light).toEqual({ status: 'not_needed' })
+    expect(light).toBeNull()
+  })
+
+  it('делается при том же числе треугольников, если весит меньше полной', async () => {
+    const face = createFace({ cells: 265 })
+    const { light, report } = await lightOf(maskOf(face))
+
+    expect(face.indices.length / 3).toBeLessThan(LIGHT_ACCEPTED_TRIANGLES)
+    expect(light.byteLength).toBeLessThan(report.sizeBytes)
+  })
+
   it('уменьшает только большие текстуры, а отчёт считает уменьшенные в полной', async () => {
     const mask = createMask({})
     const sides = [512, LIGHT_TEXTURE_MAX_SIDE + 100, MODEL_TEXTURE_MAX_SIDE + 100]

@@ -59,7 +59,7 @@ describe('ModelsService', () => {
   })
 
   it('запись появляется после обоих файлов, а без любого из них не появляется', async () => {
-    const read = async () => createMask({ cells: 180 }).build()
+    const read = async () => createMask({ cells: 215 }).build()
     const log: string[] = []
     let broken = 0
     const service = create(

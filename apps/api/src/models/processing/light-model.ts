@@ -36,5 +36,10 @@ export const createLightModel = async (glb: Uint8Array): Promise<LightModel> => 
   await compressGeometry(document)
   const light = await writeCheckedModel(document)
 
+  // Ровная сетка сжимается лучше упрощённой. Столько треугольников телефон ещё терпит, а качать пришлось бы больше
+  if (before <= LIGHT_ACCEPTED_TRIANGLES && textures.length === 0 && light.byteLength >= glb.byteLength) {
+    return { glb: null, report: { status: 'not_needed' } }
+  }
+
   return { glb: light, report: { status: 'made', triangles, sizeBytes: light.byteLength } }
 }

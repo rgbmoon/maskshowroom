@@ -16,15 +16,19 @@ describe('вход', () => {
   let address = 0
 
   /** Каждая попытка — с нового адреса: лимит проверяется отдельно. */
-  const login = (body: unknown = CREDENTIALS, options: { cookie?: string; from?: string } = {}) => {
+  const login = async (body: unknown = CREDENTIALS, options: { cookie?: string; from?: string } = {}) => {
     address += 1
 
-    return api.request('/api/auth/login', {
+    const response = await api.request('/api/auth/login', {
       method: 'POST',
       body,
       cookie: options.cookie,
       headers: { 'X-Forwarded-For': options.from ?? `203.0.113.${address}` },
     })
+    // Заголовки приходят раньше, чем express-session второй раз запишет сессию: эта запись вернула бы ей прежний срок
+    await response.clone().arrayBuffer()
+
+    return response
   }
 
   const statusOf = async (path: string, cookie?: string) => (await api.request(path, { cookie })).status

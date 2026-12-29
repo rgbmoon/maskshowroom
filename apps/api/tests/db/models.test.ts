@@ -26,8 +26,8 @@ import type { TestApp } from './test-app'
 const UNKNOWN_ID = '33333333-3333-4333-8333-333333333333'
 const HOUR_MS = 60 * 60 * 1000
 const MARKER = 'AUTHOR-MARKER'
-/** Чуть тяжелее, чем годится телефону. */
-const HEAVY_MASK = createMask({ cells: 180 })
+/** Тяжелее, чем терпит телефон. */
+const HEAVY_MASK = createMask({ cells: 215 })
 
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -149,7 +149,7 @@ describe('модели', () => {
     expect(lightModel!.sizeBytes).toBe(bytes.byteLength)
     expect(report).toEqual(uploaded.report)
     expect(report).toMatchObject({
-      triangles: 180 ** 2 * 2,
+      triangles: 215 ** 2 * 2,
       sizeBytes: model.sizeBytes,
       light: { status: 'made', sizeBytes: bytes.byteLength },
     })
