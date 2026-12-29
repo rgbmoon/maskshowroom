@@ -43,7 +43,7 @@ const expectAllowed = (hex: string): void => {
   expect(c).toBeLessThanOrEqual(0.135 + 0.004)
   expect(l).toBeGreaterThanOrEqual(0.45 - 0.004)
   expect(l).toBeLessThanOrEqual(0.78 + 0.004)
-  expect(l <= 0.53 + 0.004 || l >= 0.62 - 0.004).toBe(true)
+  expect(l <= 0.51 + 0.004 || l >= 0.62 - 0.004).toBe(true)
 }
 
 describe('цвет комнаты: маска', () => {
@@ -157,7 +157,7 @@ describe('цвет комнаты: правило', () => {
   it.each([
     [0.2, 0.45],
     [0.5, 0.5],
-    [0.56, 0.53],
+    [0.56, 0.51],
     [0.6, 0.62],
     [0.7, 0.7],
     [0.95, 0.78],

@@ -125,5 +125,8 @@ export const ROOM_NEUTRAL_CHROMA = 0.012
 /** Тон для чисто серой маски, градусы OKLCH: тёплый. */
 export const ROOM_NEUTRAL_HUE = 70
 
-/** Разрешённая светлота: тёмный и светлый отрезки. Между ними плохо читается и светлый, и тёмный текст. */
-export const ROOM_LIGHTNESS = { min: 0.45, darkMax: 0.53, lightMin: 0.62, max: 0.78 } as const
+/**
+ * Разрешённая светлота: тёмный и светлый отрезки. Между ними плохо читается и светлый, и тёмный текст. У тёмного
+ * отрезка есть запас: стена под светом сцены ещё светлее.
+ */
+export const ROOM_LIGHTNESS = { min: 0.45, darkMax: 0.51, lightMin: 0.62, max: 0.78 } as const
