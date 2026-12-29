@@ -10,6 +10,7 @@ import type { ModelReport, UploadedModel } from '@maskshowroom/contracts/models'
 import { createShowroomRequestSchema, updateShowroomRequestSchema } from '@maskshowroom/contracts/showrooms'
 import type { AdminShowroom } from '@maskshowroom/contracts/showrooms'
 
+import { installFrameClock } from './frame-clock'
 import type { Mask } from './masks'
 
 export const PASSWORD = 'correct horse'
@@ -86,6 +87,7 @@ export class AdminApi {
   }
 
   async install(page: Page, { exceptUpload = false } = {}): Promise<void> {
+    await installFrameClock(page)
     await page.route(
       ({ pathname }) => pathname.startsWith('/api/') && !(exceptUpload && pathname === '/api/admin/models'),
       (route) => this.handle(route)

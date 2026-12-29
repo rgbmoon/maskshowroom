@@ -13,6 +13,8 @@ import { createPng } from '../tests/fixtures/images'
 import type { Rgb } from '../tests/fixtures/images'
 import { createFaceShape } from '../tests/fixtures/shapes'
 
+import { installFrameClock } from './frame-clock'
+
 export type Mask = {
   id: string
   title: string
@@ -136,7 +138,10 @@ export const expectMaskReady = async (page: Page): Promise<void> => {
   await expect(page.getByRole('status')).toHaveText(/ is ready\.$/)
 }
 
-/** Подставной API. Ссылка на модель каждый раз новая, как у сервера. Тур по умолчанию уже пройден: он сам ведёт вид. */
+/**
+ * Подставной API и ровные часы кадров. Ссылка на модель каждый раз новая, как у сервера. Тур по умолчанию уже пройден: он
+ * сам ведёт вид.
+ */
 export const serveMasks = async (page: Page, masks: Mask[], { hasTour = false }: { hasTour?: boolean } = {}) => {
   if (!hasTour) await page.addInitScript((key) => localStorage.setItem(key, '1'), TOUR_MEMORY.seen)
 
@@ -154,6 +159,7 @@ export const serveMasks = async (page: Page, masks: Mask[], { hasTour = false }:
     model: (route: Route, mask: Mask): Promise<void> => fulfillModel(route, mask),
   }
 
+  await installFrameClock(page)
   await page.route('**/api/showrooms', (route) => answers.list(route))
   await page.route('**/api/showrooms/*', async (route) => {
     const index = masks.findIndex(({ id }) => route.request().url().endsWith(id))
