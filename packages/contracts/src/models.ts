@@ -1,6 +1,5 @@
-import { z } from 'zod'
-
 import { idSchema, sha256Schema } from '#src/ids'
+import { z } from '#src/zod'
 
 /** Цвет комнаты вокруг маски, `#rrggbb`. Сервер считает его по текстурам модели при загрузке. */
 export const roomColorSchema = z.string().regex(/^#[\da-f]{6}$/)
@@ -50,12 +49,44 @@ export const modelLinkQuerySchema = z.strictObject({
 
 export type ModelLinkQuery = z.infer<typeof modelLinkQuerySchema>
 
-/** Ответ `POST /api/admin/models`: ссылка нужна панели для предпросмотра до сохранения шоурума. */
-export const uploadedModelSchema = z.object({
-  id: idSchema,
-  roomColor: roomColorSchema,
-  model: modelLinkSchema,
+/** Лёгкая версия: маске не нужна, готова или не получилась без порчи формы. */
+const lightReportSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('not_needed') }),
+  z.object({ status: z.literal('made'), triangles: z.int().positive(), sizeBytes: z.int().positive() }),
+  z.object({
+    status: z.literal('failed'),
+    /** До скольких треугольников автору надо уменьшить сетку самому. */
+    targetTriangles: z.int().positive(),
+  }),
+])
+
+/** Что сервер узнал о маске и что поправил при загрузке. Видит только админ-панель, фразы составляет она. */
+export const modelReportSchema = z.object({
+  /** Полная версия: треугольники сцены и вес файла. */
+  triangles: z.int().positive(),
+  sizeBytes: z.int().positive(),
+  /** Текстуры полной версии: сколько всего, сколько уменьшили и до какой стороны. */
+  textures: z.object({
+    total: z.int().nonnegative(),
+    resized: z.int().nonnegative(),
+    maxSide: z.int().positive(),
+  }),
+  light: lightReportSchema,
 })
+
+export type ModelReport = z.infer<typeof modelReportSchema>
+
+/** Поля модели, которые получает только админ-панель. */
+export const adminModelShape = {
+  model: modelLinkSchema,
+  /** Версия для телефона. `null`, если она не нужна или не получилась. */
+  lightModel: modelLinkSchema.nullable(),
+  /** `null` у моделей, загруженных до появления отчёта. */
+  report: modelReportSchema.nullable(),
+}
+
+/** Ответ `POST /api/admin/models`: ссылки нужны панели для предпросмотра до сохранения шоурума. */
+export const uploadedModelSchema = z.object({ id: idSchema, roomColor: roomColorSchema, ...adminModelShape })
 
 export type UploadedModel = z.infer<typeof uploadedModelSchema>
 

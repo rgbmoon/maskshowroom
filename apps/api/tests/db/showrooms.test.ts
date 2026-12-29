@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { models, showrooms } from '#src/db/schema'
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
 import { apiErrorSchema } from '@maskshowroom/contracts/errors'
+import type { ModelReport } from '@maskshowroom/contracts/models'
 import {
   adminShowroomListSchema,
   adminShowroomSchema,
@@ -17,6 +18,13 @@ import type { TestApp } from './test-app'
 const UNKNOWN_ID = '33333333-3333-4333-8333-333333333333'
 const PREVIEW_SHA256 = 'f'.repeat(64)
 const CUTOUT_SHA256 = 'e'.repeat(64)
+const LIGHT_SHA256 = 'd'.repeat(64)
+const REPORT: ModelReport = {
+  triangles: 240_000,
+  sizeBytes: 10,
+  textures: { total: 1, resized: 0, maxSide: 4096 },
+  light: { status: 'made', triangles: 60_000, sizeBytes: 5 },
+}
 const FIT = { scale: 1.2, offset: [0, 35, -4.5], rotation: [0, 180, 0] }
 const LONG_AGO = new Date('2020-01-01T00:00:00.000Z')
 
@@ -51,6 +59,9 @@ describe('шоурумы', () => {
           roomColor: '#d27c4a',
           previewSha256: PREVIEW_SHA256,
           cutoutSha256: CUTOUT_SHA256,
+          lightSha256: LIGHT_SHA256,
+          lightSizeBytes: 5,
+          report: REPORT,
         },
         { sha256: 'b'.repeat(64), sizeBytes: 20, roomColor: '#b0aea6' },
       ])
@@ -82,7 +93,10 @@ describe('шоурумы', () => {
     expect(created).toMatchObject({ ...summary, modelId, model: { sizeBytes: 10 }, fit: DEFAULT_MASK_FIT })
     expect(created.model.url).toContain('a'.repeat(64))
 
-    const { model, fit, ...adminSummary } = created
+    expect(created.lightModel?.url).toContain(LIGHT_SHA256)
+    const { model, lightModel, report, fit, ...adminSummary } = created
+    expect(lightModel).toMatchObject({ sizeBytes: 5 })
+    expect(report).toEqual(REPORT)
 
     expect(adminShowroomSchema.parse(await (await admin(`/${created.id}`)).json())).toEqual(created)
     expect(adminShowroomListSchema.parse(await (await admin()).json())).toEqual({ items: [adminSummary] })
@@ -90,9 +104,9 @@ describe('шоурумы', () => {
     const list = await api.request('/api/showrooms')
     const one = await api.request(`/api/showrooms/${created.id}`)
 
-    // Ответ сравнивается целиком: ссылка на модель в список попасть не должна
+    // Ответ сравнивается целиком: ссылка на модель в список попасть не должна, а отчёт — ни в один из них
     expect(await list.json()).toEqual({ items: [summary] })
-    expect(await one.json()).toEqual({ ...summary, model, fit })
+    expect(await one.json()).toEqual({ ...summary, model, lightModel, fit })
     expect(list.headers.get('cache-control')).toBe('no-cache')
     expect(one.headers.get('cache-control')).toBe('private, no-store')
   })
@@ -131,6 +145,8 @@ describe('шоурумы', () => {
       previewUrl: null,
       roomColor: '#b0aea6',
       model: { sizeBytes: 20 },
+      lightModel: null,
+      report: null,
     })
   })
 

@@ -20,8 +20,9 @@ list_copies() {
   done | sort
 }
 
-# Файлы, на которые ссылается выгрузка: колонка sha256 — models/, колонки *_sha256 — images/. Читаем саму выгрузку, а не
-# базу: иначе список и копия могли бы относиться к разным моментам. Нет таблицы моделей — это не наша база
+# Файлы, на которые ссылается выгрузка. Читаем саму выгрузку, а не базу: иначе список и копия могли бы относиться к разным
+# моментам. Нет таблицы моделей — это не наша база. Незнакомая колонка *sha256 — ошибка: база уже хранит файлы, о которых
+# копия не знает, и без них она была бы неполной
 list_references() {
   awk -F '\t' '
     !inside && /^COPY / {
@@ -31,8 +32,12 @@ list_references() {
       sub(/\) FROM stdin;$/, "", columns)
       count = split(columns, names, ", ")
       for (i = 1; i <= count; i++) {
-        if (names[i] == "sha256") directories[i] = "models"
-        else if (names[i] ~ /_sha256$/) directories[i] = "images"
+        if (names[i] ~ /^(light_)?sha256$/) directories[i] = "models"
+        else if (names[i] ~ /^(preview|cutout)_sha256$/) directories[i] = "images"
+        else if (names[i] ~ /sha256$/) {
+          print "Копия не знает, где лежат файлы колонки " names[i] ": допишите её в tools/backup-lib.sh" >"/dev/stderr"
+          broken = 1
+        }
         if (names[i] == "sha256" && /^COPY public\.models /) found = 1
       }
       inside = 1

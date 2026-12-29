@@ -155,6 +155,7 @@ export const serveMasks = async (page: Page, masks: Mask[]) => {
     const showroom: Showroom = {
       ...summaries[index],
       model: { ...MODEL_LINK_FIXTURE, url, sizeBytes: mask.glb.length },
+      lightModel: null,
       fit: DEFAULT_MASK_FIT,
     }
     await route.fulfill({ json: showroom })

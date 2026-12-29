@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '#src/zod'
 
 export const idSchema = z.uuid()
 

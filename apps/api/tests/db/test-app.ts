@@ -114,6 +114,8 @@ export const createTestApp = async ({
         body: credentials,
         headers: { 'X-Forwarded-For': '192.0.2.1' },
       })
+      // Сессия записывается второй раз уже после заголовков, перед концом ответа
+      await response.arrayBuffer()
 
       if (response.status !== 200) throw new Error(`Login failed: ${response.status}`)
 

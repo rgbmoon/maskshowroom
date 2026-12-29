@@ -21,6 +21,14 @@ export const createPng = async ({ width = 16, height = width, pixel }: ImageOpti
   )
 }
 
+/** Квадратная картинка одного цвета, хоть 4096 на сторону. */
+export const createPlainPng = async (side: number): Promise<Uint8Array> =>
+  new Uint8Array(
+    await sharp({ create: { width: side, height: side, channels: 3, background: '#c86432' } })
+      .png()
+      .toBuffer()
+  )
+
 export const solid = (color: Color): ImageOptions => ({ pixel: () => color })
 
 /** Помечает картинку во всех видах метаданных, которые бывают у JPEG. */

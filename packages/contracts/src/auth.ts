@@ -1,6 +1,5 @@
-import { z } from 'zod'
-
 import { printableSchema } from '#src/ids'
+import { z } from '#src/zod'
 
 /** `POST /api/auth/login`. Пределы длины не дают считать argon2 от огромной строки. */
 export const loginRequestSchema = z.strictObject({

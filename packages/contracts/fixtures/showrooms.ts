@@ -1,4 +1,4 @@
-import type { MaskFit, ModelLink, UploadedCutout, UploadedModel, UploadedPreview } from '#src/models'
+import type { MaskFit, ModelLink, ModelReport, UploadedCutout, UploadedModel, UploadedPreview } from '#src/models'
 import type { AdminShowroom, AdminShowroomList, Showroom, ShowroomList } from '#src/showrooms'
 
 const CREATED_AT = '2026-01-10T12:00:00.000Z'
@@ -14,6 +14,20 @@ export const MODEL_LINK_FIXTURE: ModelLink = {
   url: `/api/models/${'b'.repeat(64)}?expires=4102444800&signature=${'c'.repeat(43)}`,
   expiresAt: '2100-01-01T00:00:00.000Z',
   sizeBytes: 1_048_576,
+}
+
+export const LIGHT_MODEL_LINK_FIXTURE: ModelLink = {
+  url: `/api/models/${'e'.repeat(64)}?expires=4102444800&signature=${'f'.repeat(43)}`,
+  expiresAt: '2100-01-01T00:00:00.000Z',
+  sizeBytes: 262_144,
+}
+
+/** Тяжёлая маска, для которой сервер сделал лёгкую версию. */
+export const MODEL_REPORT_FIXTURE: ModelReport = {
+  triangles: 240_000,
+  sizeBytes: MODEL_LINK_FIXTURE.sizeBytes,
+  textures: { total: 3, resized: 0, maxSide: 4096 },
+  light: { status: 'made', triangles: 60_000, sizeBytes: LIGHT_MODEL_LINK_FIXTURE.sizeBytes },
 }
 
 /** Вторая маска без миниатюры: каталог обязан показать и такую. */
@@ -39,6 +53,7 @@ export const SHOWROOM_LIST_FIXTURE: ShowroomList = {
 export const SHOWROOM_FIXTURE: Showroom = {
   ...SHOWROOM_LIST_FIXTURE.items[0],
   model: MODEL_LINK_FIXTURE,
+  lightModel: LIGHT_MODEL_LINK_FIXTURE,
   fit: MASK_FIT_FIXTURE,
 }
 
@@ -54,6 +69,8 @@ export const ADMIN_SHOWROOM_LIST_FIXTURE: AdminShowroomList = {
 export const ADMIN_SHOWROOM_FIXTURE: AdminShowroom = {
   ...ADMIN_SHOWROOM_LIST_FIXTURE.items[0],
   model: MODEL_LINK_FIXTURE,
+  lightModel: LIGHT_MODEL_LINK_FIXTURE,
+  report: MODEL_REPORT_FIXTURE,
   fit: MASK_FIT_FIXTURE,
 }
 
@@ -61,6 +78,8 @@ export const UPLOADED_MODEL_FIXTURE: UploadedModel = {
   id: ADMIN_SHOWROOM_FIXTURE.modelId,
   roomColor: ADMIN_SHOWROOM_FIXTURE.roomColor,
   model: MODEL_LINK_FIXTURE,
+  lightModel: LIGHT_MODEL_LINK_FIXTURE,
+  report: MODEL_REPORT_FIXTURE,
 }
 
 export const UPLOADED_PREVIEW_FIXTURE: UploadedPreview = { previewUrl: PREVIEW_URL }

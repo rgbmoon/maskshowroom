@@ -22,6 +22,13 @@
       "when": 1798485794627,
       "tag": "0002_mask_fit_and_cutout",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798542439534,
+      "tag": "0003_light_model",
+      "breakpoints": true
     }
   ]
 }

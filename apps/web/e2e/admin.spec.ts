@@ -407,7 +407,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'New showroom' })).toBeFocused()
   await keyboard.press('Tab')
   await keyboard.type('Fox')
-  await keyboard.press('Tab')
+  await tabTo(fileInput(page))
   const chooser = page.waitForEvent('filechooser')
   await keyboard.press('Space')
   await (await chooser).setFiles(glbFile(red.glb))

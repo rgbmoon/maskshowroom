@@ -17,6 +17,9 @@ import type { ShowroomListStore } from '#src/stores/admin/showroom-list'
 import type { MaskStore } from '#src/stores/mask'
 
 import { ADMIN_PATH } from './constants'
+import { MaskReport } from './mask-report.tsx'
+import { UploadChecklist } from './upload-checklist.tsx'
+import { VersionSwitch } from './version-switch.tsx'
 
 type ShowroomPageProps = {
   editor: EditorStore
@@ -101,8 +104,9 @@ const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNee
       {/* Место сцены: сам канвас лежит под интерфейсом, пустое место пропускает к нему жесты */}
       <div
         data-stage-slot
-        className="flex h-(--admin-preview) shrink-0 items-end justify-center p-4 md:h-auto md:min-w-0 md:grow"
+        className="flex h-(--admin-preview) shrink-0 flex-col items-center justify-end gap-3 p-4 md:h-auto md:min-w-0 md:grow"
       >
+        <VersionSwitch editor={editor} />
         <PreviewState editor={editor} mask={mask} />
       </div>
       <form
@@ -125,7 +129,9 @@ const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNee
             onChange={({ target }) => editor.setTitle(target.value)}
             error={problems.title && TITLE_PROBLEM_TEXT[problems.title]}
           />
+          <UploadChecklist isOpen={editor.model === null} />
           <ModelField editor={editor} />
+          <MaskReport editor={editor} />
           <FitFields editor={editor} />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-300 p-4">

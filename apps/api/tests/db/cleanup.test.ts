@@ -25,6 +25,12 @@ const FRESH = 23
 
 const hash = (digit: string): string => digit.repeat(64)
 
+interface ModelFiles {
+  preview?: string
+  cutout?: string
+  light?: string
+}
+
 describe('уборка', () => {
   let api: TestApp
   let cookie: string
@@ -42,7 +48,7 @@ describe('уборка', () => {
   const filesIn = async (directory: 'models' | 'images') => (await readdir(join(api.storageDir, directory))).sort()
 
   /** Модель с файлом того же возраста. */
-  const addModel = async (digit: string, ageHours: number, images: { preview?: string; cutout?: string } = {}) => {
+  const addModel = async (digit: string, ageHours: number, files: ModelFiles = {}) => {
     await put('models', hash(digit), ageHours)
     const [{ id }] = await api.database.db
       .insert(models)
@@ -51,8 +57,10 @@ describe('уборка', () => {
         sizeBytes: 7,
         roomColor: '#d27c4a',
         createdAt: hoursAgo(ageHours),
-        previewSha256: images.preview,
-        cutoutSha256: images.cutout,
+        previewSha256: files.preview,
+        cutoutSha256: files.cutout,
+        lightSha256: files.light,
+        lightSizeBytes: files.light === undefined ? undefined : 7,
       })
       .returning({ id: models.id })
     return id
@@ -111,6 +119,20 @@ describe('уборка', () => {
     expect(rows.map(({ id }) => id).sort()).toEqual([used, fresh].sort())
     expect(await filesIn('models')).toEqual([hash('a'), hash('b')])
     expect(await filesIn('images')).toEqual([hash('1'), hash('2')])
+  })
+
+  it('удаляет лёгкую версию вместе с моделью, только если она не нужна другой', async () => {
+    for (const digit of ['1', '2', '3']) await put('models', hash(digit), OLD)
+    await addModel('a', OLD, { light: hash('1') })
+    // Общая лёгкая версия и файл, который для одной модели лёгкий, а для другой полный
+    await addModel('b', OLD, { light: hash('2') })
+    await addModel('c', FRESH, { light: hash('2') })
+    await addModel('d', OLD, { light: hash('e') })
+    await addModel('e', FRESH, { light: hash('3') })
+
+    await cleanup()
+
+    expect(await filesIn('models')).toEqual(['2', '3', 'c', 'e'].map(hash))
   })
 
   it('удаляет старые файлы без записей и остатки записей, а свежие оставляет', async () => {

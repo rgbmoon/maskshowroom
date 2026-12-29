@@ -12,8 +12,8 @@ import {
   IMAGE_MAX_PIXELS,
   IMAGES_MAX_PIXELS,
   TEXTURE_CONCURRENCY,
-  TEXTURE_MAX_SIDE,
 } from './constants'
+import type { TextureOptions } from './types'
 import { corrupted, unsupported } from './utils'
 
 /** glTF велит не учитывать цветовой профиль картинки. Ориентацию из EXIF sharp без просьбы не применяет. */
@@ -40,19 +40,33 @@ export const checkTextures = async (document: Document): Promise<void> => {
   }
 }
 
+/** Текстуры, которые больше предела хотя бы по одной стороне. */
+export const listLargeTextures = async (document: Document, maxSide: number): Promise<Texture[]> => {
+  const large: Texture[] = []
+
+  for (const texture of document.getRoot().listTextures()) {
+    const { width, height } = await sharp(imageOf(texture), DECODE_OPTIONS).metadata()
+    if (Math.max(width, height) > maxSide) large.push(texture)
+  }
+
+  return large
+}
+
 /**
- * Пережимает текстуры в WebP. Метаданные sharp в результат не переносит: EXIF, XMP, IPTC, ICC и комментарии остаются в
- * исходнике.
+ * Пережимает текстуры в WebP и уменьшает до предела. Метаданные sharp в результат не переносит: EXIF, XMP, IPTC, ICC и
+ * комментарии остаются в исходнике.
  */
-export const compressTextures = async (document: Document): Promise<void> => {
-  const textures = document.getRoot().listTextures()
+export const compressTextures = async (
+  document: Document,
+  { textures = document.getRoot().listTextures(), maxSide }: TextureOptions
+): Promise<void> => {
   // Одна очередь на всех: освободившийся берёт следующую текстуру
   const queue = textures.values()
   const failures: unknown[] = []
   const work = async (): Promise<void> => {
     for (const texture of queue) {
       try {
-        await compressTexture(texture)
+        await compressTexture(texture, maxSide)
       } catch (error) {
         failures.push(error)
       }
@@ -67,10 +81,10 @@ export const compressTextures = async (document: Document): Promise<void> => {
   if (textures.length > 0) document.createExtension(EXTTextureWebP).setRequired(true)
 }
 
-const compressTexture = async (texture: Texture): Promise<void> => {
+const compressTexture = async (texture: Texture, maxSide: number): Promise<void> => {
   const isColor = listTextureSlots(texture).every((slot) => COLOR_SLOT.test(slot))
   const usesAlpha = listTextureChannels(texture).includes(TextureChannel.A)
-  const image = await shrinkTexture(texture, usesAlpha)
+  const image = await shrinkTexture(texture, usesAlpha, maxSide)
 
   const webp = await image
     .webp({
@@ -86,12 +100,12 @@ const compressTexture = async (texture: Texture): Promise<void> => {
 }
 
 /** Уменьшает текстуру до предела. Цвет и альфу — порознь: иначе цвет под прозрачными точками стал бы чёрным. */
-const shrinkTexture = async (texture: Texture, usesAlpha: boolean): Promise<Sharp> => {
+const shrinkTexture = async (texture: Texture, usesAlpha: boolean, maxSide: number): Promise<Sharp> => {
   const image = sharp(imageOf(texture), DECODE_OPTIONS)
   const { width, height, hasAlpha } = await image.metadata()
-  if (Math.max(width, height) <= TEXTURE_MAX_SIDE) return openTexture(texture, usesAlpha)
+  if (Math.max(width, height) <= maxSide) return openTexture(texture, usesAlpha)
 
-  const size = { width: TEXTURE_MAX_SIDE, height: TEXTURE_MAX_SIDE, fit: 'inside' } as const
+  const size = { width: maxSide, height: maxSide, fit: 'inside' } as const
   const color = (await openTexture(texture, false)).resize(size)
   if (!usesAlpha || !hasAlpha) return color
 

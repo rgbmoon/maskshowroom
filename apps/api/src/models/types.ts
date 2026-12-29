@@ -1,8 +1,20 @@
-import type { ModelLink } from '@maskshowroom/contracts/models'
+import type { ModelLink, ModelReport } from '@maskshowroom/contracts/models'
 
 /** Выдаёт временные ссылки на файлы моделей. Реализация — под токеном `MODEL_LINKS`. */
 export interface ModelLinks {
-  create: (model: { sha256: string; sizeBytes: number }) => ModelLink
+  /** На полную версию и на лёгкую, если она есть. */
+  createBoth: (model: ModelVersions) => { model: ModelLink; lightModel: ModelLink | null }
+}
+
+export interface ModelFile {
+  sha256: string
+  sizeBytes: number
+}
+
+/** Файлы одной модели. Лёгкой версии может не быть. */
+export interface ModelVersions extends ModelFile {
+  lightSha256: string | null
+  lightSizeBytes: number | null
 }
 
 /** Текущее время в миллисекундах Unix. */
@@ -20,10 +32,9 @@ export interface ImageFormat {
   maxBytes: number
 }
 
-export interface NewModel {
-  sha256: string
-  sizeBytes: number
+export interface NewModel extends ModelVersions {
   roomColor: string
+  report: ModelReport | null
 }
 
 export interface SavedModel extends NewModel {

@@ -6,7 +6,7 @@ import type { MaskStore } from '#src/stores/mask'
 import type { MaskFit } from '#src/stores/types'
 import { TOKENS } from '#src/tokens'
 
-import { LOAD_STATUS } from './constants'
+import { LOAD_STATUS, PREVIEW_VERSION } from './constants'
 import type { ModelUploadStore } from './model-upload'
 import type { SessionStore } from './session'
 import type {
@@ -16,6 +16,7 @@ import type {
   FitKey,
   LoadStatus,
   ModelProblem,
+  PreviewVersion,
   SavedShowroom,
   UploadedModel,
 } from './types'
@@ -48,12 +49,17 @@ export class EditorStore {
   @observable isSaved = false
   @observable.ref saveFailure: Failure | null = null
 
+  /** Какую версию маски просили показать. Без лёгкой версии на экране всегда полная: см. `previewVersion`. */
+  @observable private keptModelId: string | null = null
+  @observable private wantedVersion: PreviewVersion
+
   readonly upload: ModelUploadStore
 
   @observable.ref private saved: { title: string; fit: MaskFit; modelId: string | null } = createBlank()
   private readonly source: EditorSource
   private readonly session: Pick<SessionStore, 'notice'>
   private readonly mask: Pick<MaskStore, 'preview' | 'setFit' | 'clear'>
+  private readonly defaultVersion: PreviewVersion
   private request: AbortController | null = null
   private linkRequest: AbortController | null = null
 
@@ -61,12 +67,16 @@ export class EditorStore {
     @inject(TOKENS.adminShowroomsApi) source: EditorSource,
     @inject(TOKENS.modelUploadStore) upload: ModelUploadStore,
     @inject(TOKENS.sessionStore) session: Pick<SessionStore, 'notice'>,
-    @inject(TOKENS.maskStore) mask: Pick<MaskStore, 'preview' | 'setFit' | 'clear'>
+    @inject(TOKENS.maskStore) mask: Pick<MaskStore, 'preview' | 'setFit' | 'clear'>,
+    @inject(TOKENS.isTouchDevice) isTouchDevice: boolean = false
   ) {
     this.source = source
     this.upload = upload
     this.session = session
     this.mask = mask
+    // Панель открывают и с телефона: полная версия в миллион треугольников ему не по силам
+    this.defaultVersion = isTouchDevice ? PREVIEW_VERSION.phone : PREVIEW_VERSION.desktop
+    this.wantedVersion = this.defaultVersion
     makeObservable(this)
   }
 
@@ -74,6 +84,18 @@ export class EditorStore {
   @computed
   get hasUnsaved(): boolean {
     return this.isDirty || this.isSaving || this.upload.isActive
+  }
+
+  /** Модель решили оставить, хотя для телефона она тяжела. Сохранённую оставили раньше. */
+  @computed
+  get isModelKept(): boolean {
+    return this.model !== null && (this.model.id === this.keptModelId || this.model.id === this.saved.modelId)
+  }
+
+  /** Какая версия маски на сцене. */
+  @computed
+  get previewVersion(): PreviewVersion {
+    return this.model?.lightModel ? this.wantedVersion : PREVIEW_VERSION.desktop
   }
 
   @computed
@@ -127,6 +149,8 @@ export class EditorStore {
     this.status = LOAD_STATUS.loading
     this.loadFailure = null
     this.model = null
+    this.keptModelId = null
+    this.wantedVersion = this.defaultVersion
     this.fitDrafts.clear()
     this.problems = NO_PROBLEMS
     this.isSaving = false
@@ -174,6 +198,20 @@ export class EditorStore {
     this.isSaved = false
     this.fitDrafts.clear()
     this.applyFit(createDefaultFit())
+  }
+
+  /** Оставляет модель, которую не вышло облегчить для телефона. */
+  @action
+  keepModel(): void {
+    this.keptModelId = this.model?.id ?? null
+  }
+
+  /** Показывает другую версию той же маски; посадка и поворот вида остаются. */
+  @action
+  showVersion(version: PreviewVersion): void {
+    if (version === this.previewVersion) return
+    this.wantedVersion = version
+    this.showPreview()
   }
 
   /** Показывает модель заново. У сохранённой сначала берёт новую ссылку: срок прежней мог истечь. */
@@ -292,6 +330,7 @@ export class EditorStore {
     if (this.problems.model === 'uploading' && !this.upload.isActive) this.clearModelProblem()
     if (!model) return
     this.model = model
+    this.wantedVersion = this.defaultVersion
     this.isSaved = false
     this.showPreview()
   }
@@ -314,8 +353,9 @@ export class EditorStore {
 
   private showPreview(): void {
     if (!this.model) return
-    const { model, roomColor } = this.model
-    this.mask.preview({ model, roomColor, fit: this.fit })
+    const { model, lightModel, roomColor } = this.model
+    const isPhone = this.previewVersion === PREVIEW_VERSION.phone
+    this.mask.preview({ model: isPhone && lightModel ? lightModel : model, roomColor, fit: this.fit })
   }
 
   private abortRequests(): void {
@@ -326,4 +366,10 @@ export class EditorStore {
 
 const createBlank = () => ({ title: '', fit: createDefaultFit(), modelId: null })
 
-const modelOf = ({ modelId, roomColor, model }: SavedShowroom): UploadedModel => ({ id: modelId, roomColor, model })
+const modelOf = ({ modelId, roomColor, model, lightModel, report }: SavedShowroom): UploadedModel => ({
+  id: modelId,
+  roomColor,
+  model,
+  lightModel,
+  report,
+})

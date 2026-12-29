@@ -2,32 +2,38 @@ import { PropertyType } from '@gltf-transform/core'
 import { dedup } from '@gltf-transform/functions'
 
 import { DomainError } from '#src/domain-error'
+import { MODEL_TEXTURE_MAX_SIDE } from '@maskshowroom/contracts/constants'
 import { roomColorSchema } from '@maskshowroom/contracts/models'
 
-import { readDocument, writeDocument } from './document'
+import { readDocument, writeCheckedModel } from './document'
 import { compressGeometry, prepareGeometry } from './geometry'
-import { assertResultSize, readGlb } from './glb'
+import { readGlb } from './glb'
+import { createLightModel } from './light-model'
 import { parseGltf } from './parse-gltf'
 import { pickRoomColor } from './room-color'
 import { measureSurfaceColors } from './surface-colors'
-import { checkTextures, compressTextures } from './textures'
+import { checkTextures, compressTextures, listLargeTextures } from './textures'
 import type { ProcessedModel } from './types'
-import { corrupted } from './utils'
+import { corrupted, countSceneTriangles } from './utils'
 
 /**
- * Готовит загруженную модель для сайта: проверяет, убирает следы автора, сжимает и выбирает цвет комнаты. Одинаковый
- * файл всегда даёт одинаковые байты. Любой отказ — `DomainError`.
+ * Готовит загруженную модель для сайта: проверяет, убирает следы автора, сжимает, выбирает цвет комнаты и, если маска
+ * тяжела для телефона, делает лёгкую версию. Одинаковый файл всегда даёт одинаковые байты. Любой отказ — `DomainError`.
  */
 export const processModel = async (input: Uint8Array): Promise<ProcessedModel> => {
   try {
-    return await run(input)
+    const { textures, triangles, ...full } = await createFullModel(input)
+    // Из готового файла, а не из исходника: он уже проверен и очищен, а память исходника к этому времени свободна
+    const { glb: light, report } = await createLightModel(full.glb)
+
+    return { ...full, light, report: { triangles, sizeBytes: full.glb.byteLength, textures, light: report } }
   } catch (error) {
     // Файл чужой: ошибка схемы, библиотеки или декодера означает, что он повреждён
     throw error instanceof DomainError ? error : corrupted(error)
   }
 }
 
-const run = async (input: Uint8Array): Promise<ProcessedModel> => {
+const createFullModel = async (input: Uint8Array) => {
   const document = await readDocument(parseGltf(readGlb(input)))
 
   await prepareGeometry(document)
@@ -35,14 +41,16 @@ const run = async (input: Uint8Array): Promise<ProcessedModel> => {
   await document.transform(dedup({ propertyTypes: [PropertyType.TEXTURE] }))
 
   const roomColor = roomColorSchema.parse(pickRoomColor(await measureSurfaceColors(document)))
+  const maxSide = MODEL_TEXTURE_MAX_SIDE
+  const { length: resized } = await listLargeTextures(document, maxSide)
 
-  await compressTextures(document)
+  await compressTextures(document, { maxSide })
   await compressGeometry(document)
-  const glb = await writeDocument(document)
 
-  assertResultSize(glb)
-  // Структура проверяется так же, как при загрузке: сломанный файл не должен дойти до посетителя
-  parseGltf(readGlb(glb, { limits: false }), { limits: false })
-
-  return { glb, roomColor }
+  return {
+    glb: await writeCheckedModel(document),
+    roomColor,
+    triangles: countSceneTriangles(document),
+    textures: { total: document.getRoot().listTextures().length, resized, maxSide },
+  }
 }

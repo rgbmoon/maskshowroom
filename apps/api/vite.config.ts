@@ -31,6 +31,8 @@ export default defineConfig({
     // Тесты с базой лежат в tests/db/ и идут в контейнере
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    // Обработка маски — секунды счёта, а на занятом компьютере в несколько раз больше
+    testTimeout: 30_000,
     passWithNoTests: true,
   },
 })

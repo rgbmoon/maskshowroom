@@ -6,7 +6,7 @@ import type { ApiError, ErrorCode } from '@maskshowroom/contracts/errors'
 import { SESSION_USER_FIXTURE } from '@maskshowroom/contracts/fixtures/auth'
 import { UNAUTHORIZED_FIXTURE } from '@maskshowroom/contracts/fixtures/errors'
 import { MODEL_LINK_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
-import type { UploadedModel } from '@maskshowroom/contracts/models'
+import type { ModelReport, UploadedModel } from '@maskshowroom/contracts/models'
 import { createShowroomRequestSchema, updateShowroomRequestSchema } from '@maskshowroom/contracts/showrooms'
 import type { AdminShowroom } from '@maskshowroom/contracts/showrooms'
 
@@ -16,6 +16,9 @@ export const PASSWORD = 'correct horse'
 
 const ROOM_COLOR = '#d27c4a'
 const CHANGED_AT = '2026-01-11T12:00:00.000Z'
+
+/** Чем обработка дополнила модель: лёгкой версией и отчётом. У старых моделей нет ни того, ни другого. */
+type Extras = { light?: Mask; report?: ModelReport }
 
 type Answer = { status: number; json?: unknown; body?: string }
 
@@ -33,17 +36,20 @@ export class AdminApi {
   /** Ответы вместо обычных, по ключу `МЕТОД путь`; `null` обрывает связь. */
   readonly overrides = new Map<string, Answer | null>()
   private readonly models = new Map<string, Mask>()
+  private readonly extras = new Map<string, Extras>()
   private uploading: Mask | null = null
   private links = 0
 
   /** Какую модель «обработает» сервер при следующей загрузке. */
-  expectUpload(mask: Mask): void {
+  expectUpload(mask: Mask, extras: Extras = {}): void {
     this.uploading = mask
+    this.extras.set(mask.id, extras)
   }
 
   /** Заводит шоурум с этой маской. */
-  add(mask: Mask, title = mask.title): AdminShowroom {
-    const { id, model } = this.store(mask)
+  add(mask: Mask, title = mask.title, extras = this.extras.get(mask.id)): AdminShowroom {
+    this.extras.set(mask.id, extras ?? {})
+    const { id, model, lightModel, report } = this.store(mask)
     const showroom: AdminShowroom = {
       id: `${String(this.showrooms.length + 1).repeat(8)}-5555-4555-8555-555555555555`,
       title,
@@ -54,6 +60,8 @@ export class AdminApi {
       createdAt: CHANGED_AT,
       updatedAt: CHANGED_AT,
       model,
+      lightModel,
+      report,
       fit: DEFAULT_MASK_FIT,
     }
     this.showrooms.unshift(showroom)
@@ -62,8 +70,10 @@ export class AdminApi {
 
   /** Модель такой, какой её вернула бы загрузка. */
   store(mask: Mask): UploadedModel {
+    const { light, report = null } = this.extras.get(mask.id) ?? {}
     this.models.set(mask.id, mask)
-    return { id: mask.id, roomColor: ROOM_COLOR, model: this.createLink(mask) }
+    if (light) this.models.set(light.id, light)
+    return { id: mask.id, roomColor: ROOM_COLOR, report, ...this.createLinks(mask) }
   }
 
   async install(page: Page, { exceptUpload = false } = {}): Promise<void> {
@@ -135,13 +145,18 @@ export class AdminApi {
     if (request.method() === 'PATCH') {
       Object.assign(showroom, updateShowroomRequestSchema.parse(request.postDataJSON()))
     }
-    return { status: 200, json: { ...showroom, model: this.createLink(this.modelOf(showroom.modelId)) } }
+    return { status: 200, json: { ...showroom, ...this.createLinks(this.modelOf(showroom.modelId)) } }
   }
 
   private modelOf(id: string): Mask {
     const mask = this.models.get(id)
     if (!mask) throw new Error(`Unknown model ${id}`)
     return mask
+  }
+
+  private createLinks(mask: Mask) {
+    const light = this.extras.get(mask.id)?.light
+    return { model: this.createLink(mask), lightModel: light ? this.createLink(light) : null }
   }
 
   /** Ссылка каждый раз новая, как у сервера. */

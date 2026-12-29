@@ -4,12 +4,20 @@ import type { AdminShowroomsApi } from '#src/api/admin/showrooms'
 import type { TitleProblem } from '#src/api/admin/types'
 import type { ApiRequestError } from '#src/api/api-request-error'
 
-import type { FAILURE_REASON, FIT_FIELDS, LOAD_STATUS, SESSION_STATUS, UPLOAD_STATUS } from './constants'
+import type {
+  FAILURE_REASON,
+  FIT_FIELDS,
+  LOAD_STATUS,
+  PREVIEW_VERSION,
+  SESSION_STATUS,
+  UPLOAD_STATUS,
+} from './constants'
 
 export type { FileProblem, TitleProblem } from '#src/api/admin/types'
 
 export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]
 export type LoadStatus = (typeof LOAD_STATUS)[keyof typeof LOAD_STATUS]
+export type PreviewVersion = (typeof PREVIEW_VERSION)[keyof typeof PREVIEW_VERSION]
 export type UploadStatus = (typeof UPLOAD_STATUS)[keyof typeof UPLOAD_STATUS]
 
 export type FailureReason = NonNullable<ApiRequestError['code']> | (typeof FAILURE_REASON)[keyof typeof FAILURE_REASON]
@@ -43,6 +51,9 @@ export type UploadedModel = Awaited<ReturnType<ModelSource['upload']>>
 
 export type EditorSource = Pick<AdminShowroomsApi, 'get' | 'create' | 'update'>
 export type SavedShowroom = Awaited<ReturnType<EditorSource['get']>>
+
+/** Что сервер нашёл и исправил в модели. */
+export type ModelReport = NonNullable<UploadedModel['report']>
 
 /** Одно число посадки: множитель или координата по оси. */
 export type FitField = { readonly part: 'scale' | 'offset' | 'rotation'; readonly axis: 0 | 1 | 2 }

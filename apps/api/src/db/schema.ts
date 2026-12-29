@@ -1,7 +1,7 @@
 import { index, integer, json, jsonb, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
 
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
-import type { MaskFit } from '@maskshowroom/contracts/models'
+import type { MaskFit, ModelReport } from '@maskshowroom/contracts/models'
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 
@@ -10,6 +10,11 @@ export const models = pgTable('models', {
   id: uuid('id').primaryKey().defaultRandom(),
   sha256: text('sha256').notNull().unique(),
   sizeBytes: integer('size_bytes').notNull(),
+  /** Лёгкая версия для телефона лежит в том же хранилище. Пусто, если она не нужна или не получилась. */
+  lightSha256: text('light_sha256'),
+  lightSizeBytes: integer('light_size_bytes'),
+  /** Что сервер узнал о маске при загрузке. Пусто у моделей, загруженных до появления отчёта. */
+  report: jsonb('report').$type<ModelReport>(),
   /** Снимок сцены для каталога, JPEG. */
   previewSha256: text('preview_sha256'),
   /** Маска на прозрачном фоне для ряда масок, PNG. */

@@ -38,7 +38,7 @@ export class ShowroomsService {
   async get(id: string): Promise<Showroom> {
     const row = await this.find(id)
 
-    return { ...this.toSummary(row), model: this.links.create(row), fit: row.fit }
+    return { ...this.toSummary(row), ...this.links.createBoth(row), fit: row.fit }
   }
 
   async listForAdmin(): Promise<AdminShowroomList> {
@@ -50,7 +50,7 @@ export class ShowroomsService {
   async getForAdmin(id: string): Promise<AdminShowroom> {
     const row = await this.find(id)
 
-    return { ...this.toAdminSummary(row), model: this.links.create(row), fit: row.fit }
+    return { ...this.toAdminSummary(row), ...this.links.createBoth(row), report: row.report, fit: row.fit }
   }
 
   async create(request: CreateShowroomRequest): Promise<AdminShowroom> {

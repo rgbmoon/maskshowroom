@@ -11,6 +11,7 @@ import { after, beforeEach, describe, it } from 'node:test'
 
 const TOOLS = import.meta.dirname
 const MODEL = 'модель'
+const LIGHT_MODEL = 'лёгкая модель'
 const PREVIEW = 'миниатюра'
 const NULL = '\\N'
 
@@ -21,9 +22,9 @@ const exists = (file) =>
     () => false
   )
 
-const createDump = (rows) =>
+const createDump = (rows, lastColumn = 'light_sha256') =>
   [
-    'COPY public.models (id, sha256, size_bytes, preview_sha256, cutout_sha256) FROM stdin;',
+    `COPY public.models (id, sha256, size_bytes, preview_sha256, cutout_sha256, ${lastColumn}) FROM stdin;`,
     ...rows.map((row, index) => [index, ...row].join('\t')),
     '\\.',
     // Название маски не должно сойти за начало таблицы или за ссылку на файл
@@ -33,7 +34,7 @@ const createDump = (rows) =>
     '',
   ].join('\n')
 
-const DUMP = createDump([[sha256(MODEL), 1, sha256(PREVIEW), NULL]])
+const DUMP = createDump([[sha256(MODEL), 1, sha256(PREVIEW), NULL, sha256(LIGHT_MODEL)]])
 
 const dirs = []
 let root
@@ -76,6 +77,7 @@ const createCopy = async (name, dump = DUMP) => {
   await write(at('backups', name, 'db.sql'), dump)
   await write(at('backups', name, 'db.sql.sha256'), `${sha256(dump)}\n`)
   await write(at('backups', name, 'models', sha256(MODEL)), MODEL)
+  await write(at('backups', name, 'models', sha256(LIGHT_MODEL)), LIGHT_MODEL)
   await write(at('backups', name, 'images', sha256(PREVIEW)), PREVIEW)
 }
 
@@ -84,6 +86,7 @@ beforeEach(async () => {
   dirs.push(root)
   await mkdir(at('backups'))
   await write(at('data', 'models', sha256(MODEL)), MODEL)
+  await write(at('data', 'models', sha256(LIGHT_MODEL)), LIGHT_MODEL)
   await write(at('data', 'images', sha256(PREVIEW)), PREVIEW)
   await write(at('dump.sql'), DUMP)
   await command('pg_dump', 'for last; do :; done; cat "$ROOT/dump.sql" >"${last#--file=}"')
@@ -110,7 +113,7 @@ describe('копия', () => {
     assert.deepEqual(others, [])
     assert.match(name, /^maskshowroom-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/)
     assert.equal(await readFile(at('backups', name, 'db.sql'), 'utf8'), DUMP)
-    assert.deepEqual(await readdir(at('backups', name, 'models')), [sha256(MODEL)])
+    assert.deepEqual((await readdir(at('backups', name, 'models'))).sort(), [sha256(MODEL), sha256(LIGHT_MODEL)].sort())
     assert.deepEqual(await readdir(at('backups', name, 'images')), [sha256(PREVIEW)])
     assert.equal((await stat(at('backups', name))).mode & 0o777, 0o700)
     assert.equal((await stat(at('backups', name, 'db.sql'))).mode & 0o777, 0o600)
@@ -119,7 +122,7 @@ describe('копия', () => {
   it('берёт новый снимок, если файл удалили во время копирования', async () => {
     const fresh = 'новая миниатюра'
 
-    await write(at('fresh.sql'), createDump([[sha256(MODEL), 1, sha256(fresh), NULL]]))
+    await write(at('fresh.sql'), createDump([[sha256(MODEL), 1, sha256(fresh), NULL, NULL]]))
     // Сразу после первого снимка миниатюру заменили
     await command(
       'pg_dump',
@@ -157,6 +160,8 @@ describe('копия', () => {
     ['база не выгрузилась', () => command('pg_dump', 'exit 1')],
     ['в базе нет таблицы моделей', () => writeFile(at('dump.sql'), 'SELECT 1;\n')],
     ['файла из базы на сайте нет', () => rm(at('data', 'models', sha256(MODEL)))],
+    ['лёгкой версии на сайте нет', () => rm(at('data', 'models', sha256(LIGHT_MODEL)))],
+    ['в базе есть файлы, о которых копия не знает', () => writeFile(at('dump.sql'), createDump([], 'sound_sha256'))],
     ['файл на сайте испорчен', () => writeFile(at('data', 'models', sha256(MODEL)), 'порча')],
   ]) {
     it(`не появляется и не вытесняет старую, если ${reason}`, async () => {

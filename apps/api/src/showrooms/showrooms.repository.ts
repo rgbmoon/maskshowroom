@@ -99,9 +99,12 @@ export class ShowroomsRepository {
         updatedAt: showrooms.updatedAt,
         sha256: models.sha256,
         sizeBytes: models.sizeBytes,
+        lightSha256: models.lightSha256,
+        lightSizeBytes: models.lightSizeBytes,
         previewSha256: models.previewSha256,
         cutoutSha256: models.cutoutSha256,
         roomColor: models.roomColor,
+        report: models.report,
         fit: showrooms.fit,
       })
       .from(showrooms)

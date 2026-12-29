@@ -18,7 +18,7 @@ import { adminShowroomSchema, showroomListSchema, showroomSchema } from '@masksh
 
 import { createMarkedJpeg, createPng } from '../fixtures/images'
 import type { Color } from '../fixtures/images'
-import { createMask } from '../fixtures/masks'
+import { createMask, createNoise } from '../fixtures/masks'
 
 import { createTestApp } from './test-app'
 import type { TestApp } from './test-app'
@@ -26,6 +26,8 @@ import type { TestApp } from './test-app'
 const UNKNOWN_ID = '33333333-3333-4333-8333-333333333333'
 const HOUR_MS = 60 * 60 * 1000
 const MARKER = 'AUTHOR-MARKER'
+/** Тяжелее, чем терпит телефон. */
+const HEAVY_MASK = createMask({ cells: 215 })
 
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -128,6 +130,60 @@ describe('модели', () => {
 
     expect(Number(maxAge)).toBeGreaterThan(0)
     expect(Number(maxAge) * 1000).toBeLessThanOrEqual(Date.parse(model.expiresAt) - Date.now() + 1000)
+  })
+
+  it('у тяжёлой маски появляется лёгкая версия под своей подписанной ссылкой', async () => {
+    const uploaded = await upload(HEAVY_MASK)
+    const created = await api.request('/api/admin/showrooms', {
+      method: 'POST',
+      cookie,
+      body: { title: 'Mask', modelId: uploaded.id },
+    })
+    const { id, report } = adminShowroomSchema.parse(await created.json())
+    const { model, lightModel } = showroomSchema.parse(await (await visit(`/api/showrooms/${id}`)).json())
+    const response = await visit(lightModel!.url)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+
+    expect(response.status).toBe(200)
+    expect(lightModel!.url).toContain(sha256Of(bytes))
+    expect(lightModel!.sizeBytes).toBe(bytes.byteLength)
+    expect(report).toEqual(uploaded.report)
+    expect(report).toMatchObject({
+      triangles: 215 ** 2 * 2,
+      sizeBytes: model.sizeBytes,
+      light: { status: 'made', sizeBytes: bytes.byteLength },
+    })
+
+    const [path, query] = lightModel!.url.split('?')
+    const [, fullQuery] = model.url.split('?')
+    for (const link of [path, `${path}?${fullQuery}`, `${path}?${query.replace(/signature=.*/, 'signature=x')}`]) {
+      expect(await errorOf(await visit(link)), link).toEqual({ status: 403, code: 'link_invalid' })
+    }
+
+    shift = 2 * HOUR_MS
+    expect(await errorOf(await visit(lightModel!.url))).toEqual({ status: 403, code: 'link_expired' })
+  })
+
+  it('лёгкой маске и той, что не удалось облегчить, второй файл не сохраняется', async () => {
+    expect(await upload()).toMatchObject({ lightModel: null, report: { light: { status: 'not_needed' } } })
+    expect(await filesIn('models')).toHaveLength(1)
+
+    expect(await upload(createMask({ surface: createNoise(250) }))).toMatchObject({
+      lightModel: null,
+      report: { light: { status: 'failed' } },
+    })
+    expect(await filesIn('models')).toHaveLength(2)
+  })
+
+  it('повторная загрузка дополняет старую запись лёгкой версией и отчётом', async () => {
+    const { id, lightModel, report } = await upload(HEAVY_MASK)
+    // Запись того времени, когда лёгких версий не было
+    await api.database.db.update(models).set({ lightSha256: null, lightSizeBytes: null, report: null })
+    expect(await errorOf(await visit(lightModel!.url))).toEqual({ status: 404, code: 'not_found' })
+
+    expect(await upload(HEAVY_MASK)).toMatchObject({ id, lightModel: { url: lightModel!.url }, report })
+    expect(await api.database.db.$count(models)).toBe(1)
+    expect((await visit(lightModel!.url)).status).toBe(200)
   })
 
   it('без верной подписи ответ одинаков для настоящей и выдуманной модели', async () => {
