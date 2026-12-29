@@ -3,7 +3,7 @@ import { inject, injectable } from 'inversify'
 import { TOKENS } from '#src/tokens'
 
 import { DOUBLE_TAP, PINCH_SPREAD_MIN, RELEASE_WINDOW, TAP } from './constants'
-import type { GestureHandlers, GesturePoint, GestureWindow } from './types'
+import type { GestureHandlers, GesturePoint, GestureWindow, TrackpadPinchEvent } from './types'
 import { distanceBetween, wheelFactor } from './utils'
 
 /**
@@ -25,6 +25,8 @@ export class StageGestures {
   private lastTap: GesturePoint | null = null
   /** До этого времени отпускание инерции не даёт: после щипка пальцы уходят не одновременно. */
   private throwAfter = 0
+  /** Последний масштаб щипка на трекпаде в Safari; `null` — такого жеста сейчас нет. */
+  private trackpadScale: number | null = null
 
   constructor(@inject(TOKENS.stageElement) element: HTMLElement, @inject(TOKENS.window) window: GestureWindow) {
     this.element = element
@@ -44,6 +46,10 @@ export class StageGestures {
     this.element.addEventListener('lostpointercapture', this.onLost, { signal })
     // Иначе браузер масштабировал бы страницу
     this.element.addEventListener('wheel', this.onWheel, { signal, passive: false })
+    // Safari на Mac присылает щипок на трекпаде не колесом, а своими событиями
+    this.element.addEventListener('gesturestart', this.onTrackpadStart, { signal, passive: false })
+    this.element.addEventListener('gesturechange', this.onTrackpadChange, { signal, passive: false })
+    this.element.addEventListener('gestureend', this.onTrackpadEnd, { signal, passive: false })
     this.element.addEventListener('selectstart', preventDefault, { signal })
     this.element.addEventListener('contextmenu', this.onContextMenu, { signal })
     this.window.addEventListener('blur', this.onBlur, { signal })
@@ -53,6 +59,7 @@ export class StageGestures {
   stop(): void {
     this.listening?.abort()
     this.listening = null
+    this.finishTrackpad()
     this.handlers = null
     this.pointers.clear()
     this.press = null
@@ -60,6 +67,7 @@ export class StageGestures {
   }
 
   private readonly onDown = (event: PointerEvent): void => {
+    this.finishTrackpad()
     if (event.button !== 0 || this.pointers.size === 2 || this.pointers.has(event.pointerId)) return
 
     this.element.setPointerCapture(event.pointerId)
@@ -96,12 +104,40 @@ export class StageGestures {
   }
 
   private readonly onBlur = (): void => {
+    this.finishTrackpad()
     for (const id of [...this.pointers.keys()]) this.release(id)
   }
 
   private readonly onWheel = (event: WheelEvent): void => {
     event.preventDefault()
     this.handlers?.onWheel(wheelFactor(event))
+  }
+
+  /** На iOS эти события дублируют касания, а щипок там уже посчитан по пальцам. */
+  private readonly onTrackpadStart = (event: TrackpadPinchEvent): void => {
+    event.preventDefault()
+    this.finishTrackpad()
+    if (this.pointers.size === 0) this.trackpadScale = isScale(event.scale) ? event.scale : 1
+  }
+
+  private readonly onTrackpadChange = (event: TrackpadPinchEvent): void => {
+    event.preventDefault()
+    if (this.trackpadScale === null || !isScale(event.scale)) return
+
+    const factor = event.scale / this.trackpadScale
+    this.trackpadScale = event.scale
+    this.handlers?.onPinch(factor)
+  }
+
+  private readonly onTrackpadEnd = (event: TrackpadPinchEvent): void => {
+    event.preventDefault()
+    this.finishTrackpad()
+  }
+
+  private finishTrackpad(): void {
+    if (this.trackpadScale === null) return
+    this.trackpadScale = null
+    this.handlers?.onPinchEnd()
   }
 
   /** Долгое касание: меню оборвало бы жест. */
@@ -177,5 +213,7 @@ const pointOf = ({ clientX, clientY, timeStamp }: PointerEvent): GesturePoint =>
   y: clientY,
   time: timeStamp,
 })
+
+const isScale = (scale: number): boolean => Number.isFinite(scale) && scale > 0
 
 const preventDefault = (event: Event): void => event.preventDefault()

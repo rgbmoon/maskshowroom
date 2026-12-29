@@ -74,6 +74,12 @@ export const createHands = () => {
       element.dispatchEvent(event)
       return event
     },
+    /** Щипок на трекпаде в Safari. */
+    trackpad: (type: 'gesturestart' | 'gesturechange' | 'gestureend', scale: number) => {
+      const event = createEvent(type, { time: clock.time, scale })
+      element.dispatchEvent(event)
+      return event
+    },
   }
 }
 

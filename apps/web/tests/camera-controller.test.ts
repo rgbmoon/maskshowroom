@@ -234,6 +234,20 @@ describe('CameraController: the zoom', () => {
     expect(stage.frameHeight()).toBeCloseTo(to, 6)
   })
 
+  it('goes to the plan after a trackpad pinch in Safari', () => {
+    const { store, trackpad, settle, frameHeight } = createViewStage()
+
+    trackpad('gesturestart', 1)
+    trackpad('gesturechange', 0.9)
+    settle()
+    expect(frameHeight()).toBeCloseTo(0.76 / 0.9, 6)
+    expect(store.isBetweenPlans).toBe(true)
+
+    trackpad('gestureend', 0.9)
+    settle()
+    expect(frameHeight()).toBeCloseTo(2.08, 6)
+  })
+
   it('waits for the end of the wheel before it goes to the plan', () => {
     const { store, wheel, frame, settle, frameHeight } = createViewStage()
 

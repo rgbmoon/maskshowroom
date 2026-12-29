@@ -50,6 +50,20 @@ export type GesturePoint = {
   readonly time: number
 }
 
+/** Щипок на трекпаде в Safari. В стандарте DOM этого события нет. */
+export type TrackpadPinchEvent = UIEvent & {
+  /** Во сколько раз развели пальцы с начала жеста. */
+  readonly scale: number
+}
+
+declare global {
+  interface HTMLElementEventMap {
+    gesturestart: TrackpadPinchEvent
+    gesturechange: TrackpadPinchEvent
+    gestureend: TrackpadPinchEvent
+  }
+}
+
 /** Та часть `window`, по которой жесты узнают, что окно потеряло фокус. */
 export type GestureWindow = Pick<Window, 'addEventListener'>
 

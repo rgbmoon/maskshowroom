@@ -175,6 +175,72 @@ describe('StageGestures', () => {
     expect(events.every((event) => event.defaultPrevented)).toBe(true)
   })
 
+  it('pinches on a trackpad in Safari by the accumulated scale', () => {
+    const { trackpad, onPinch, onPinchEnd } = setup()
+
+    const events = [
+      trackpad('gesturestart', 1),
+      trackpad('gesturechange', 1.5),
+      trackpad('gesturechange', 3),
+      trackpad('gesturechange', 1.5),
+      trackpad('gestureend', 1.5),
+    ]
+    // Следующий жест отсчитывается заново
+    trackpad('gesturestart', 1)
+    trackpad('gesturechange', 2)
+
+    expect(onPinch.mock.calls).toEqual([[1.5], [2], [0.5], [2]])
+    expect(onPinchEnd).toHaveBeenCalledOnce()
+    expect(events.every((event) => event.defaultPrevented)).toBe(true)
+  })
+
+  it.each([0, -1, NaN, Infinity])('skips a broken trackpad scale: %s', (scale) => {
+    const { trackpad, onPinch } = setup()
+
+    trackpad('gesturestart', scale)
+    trackpad('gesturechange', 2)
+    trackpad('gesturechange', scale)
+    trackpad('gesturechange', 3)
+
+    expect(onPinch.mock.calls).toEqual([[2], [1.5]])
+  })
+
+  it('counts a pinch by the fingers when Safari on a phone reports both', () => {
+    const { down, move, up, trackpad, onPinch, onPinchEnd } = setup()
+    down(100, 100, 1)
+    down(200, 100, 2)
+
+    const events = [trackpad('gesturestart', 1)]
+    move(300, 100, 2)
+    events.push(trackpad('gesturechange', 2))
+    expect(onPinch.mock.calls).toEqual([[2]])
+
+    up(2)
+    up(1)
+    // Опоздавшие события: пальцев уже нет, но жест начинали они
+    events.push(trackpad('gesturechange', 3), trackpad('gestureend', 3))
+    expect(onPinch).toHaveBeenCalledOnce()
+    expect(onPinchEnd).toHaveBeenCalledOnce()
+    expect(events.every((event) => event.defaultPrevented)).toBe(true)
+  })
+
+  it.each([
+    { name: 'stop', end: ({ gestures }: ReturnType<typeof setup>) => gestures.stop() },
+    { name: 'lost window', end: ({ blur }: ReturnType<typeof setup>) => blur() },
+    { name: 'pointerdown', end: ({ down }: ReturnType<typeof setup>) => down(100, 100) },
+  ])('finishes a trackpad pinch once: $name', ({ end }) => {
+    const hands = setup()
+    hands.trackpad('gesturestart', 1)
+    hands.trackpad('gesturechange', 2)
+
+    end(hands)
+    hands.trackpad('gesturechange', 3)
+    hands.trackpad('gestureend', 3)
+
+    expect(hands.onPinch.mock.calls).toEqual([[2]])
+    expect(hands.onPinchEnd).toHaveBeenCalledOnce()
+  })
+
   it('forgets the gesture and leaves the page alone when stopped', () => {
     const { down, move, wheel, gestures, onDrag, onWheel } = setup()
     down(100, 100)
