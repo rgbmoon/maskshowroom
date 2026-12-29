@@ -42,11 +42,12 @@ const setup = () => {
         loads.push({ file, ...options, resolve, reject })
       }),
   }
-  const controller = new MaskController(store, loader, view, ticker)
+  const figure = { prepare: vi.fn(async () => {}) }
+  const controller = new MaskController(store, loader, view, figure, ticker)
   controller.mount()
 
   const isShown = (model: Object3D) => view.root.getObjectById(model.id) !== undefined
-  return { loads, store, view, ticker, controller, isShown }
+  return { loads, store, view, figure, ticker, controller, isShown }
 }
 
 /** Даёт отработать цепочкам промисов. */
@@ -63,7 +64,7 @@ describe('MaskController', () => {
 
     await store.select('a')
     expect(loads[0].file).toEqual(showroomOf('a').model)
-    loads[0].onProgress(0.5)
+    loads[0].onProgress?.(0.5)
     expect(store.progress).toBe(0.5)
     expect(ticker.invalidate).not.toHaveBeenCalled()
 
@@ -72,6 +73,41 @@ describe('MaskController', () => {
     expect(store.status).toBe(MASK_STATUS.ready)
     expect(isShown(model)).toBe(true)
     expect(ticker.invalidate).toHaveBeenCalled()
+  })
+
+  it('waits for the figure to show the mask together with it', async () => {
+    const { loads, store, figure, isShown } = setup()
+    const { model } = createModel()
+    let finishFigure = () => {}
+    figure.prepare.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
+
+    await store.select('a')
+    loads[0].resolve(model)
+    await settle()
+    expect(store.status).toBe(MASK_STATUS.loading)
+    expect(isShown(model)).toBe(false)
+
+    finishFigure()
+    await settle()
+    expect(store.status).toBe(MASK_STATUS.ready)
+    expect(isShown(model)).toBe(true)
+  })
+
+  it('frees the mask when another one is chosen while the figure is loading', async () => {
+    const { loads, store, figure, isShown } = setup()
+    const [first, second] = [createModel(), createModel()]
+    let finishFigure = () => {}
+    figure.prepare.mockReturnValue(new Promise((resolve) => (finishFigure = resolve)))
+    await store.select('a')
+    loads[0].resolve(first.model)
+    await store.select('b')
+    loads[1].resolve(second.model)
+
+    finishFigure()
+    await settle()
+
+    expect(first.disposed).toHaveBeenCalledTimes(1)
+    expect(isShown(second.model)).toBe(true)
   })
 
   it('shows only the last of several quick choices', async () => {

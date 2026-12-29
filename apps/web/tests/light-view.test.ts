@@ -2,6 +2,7 @@ import { DirectionalLight, SpotLight } from 'three'
 import type { Light } from 'three'
 import { expect, it } from 'vitest'
 
+import { KEY_LIGHT_FLOOR_MIN } from '#src/views/constants'
 import { LightView } from '#src/views/light'
 
 const createLight = ({ isTouch = false } = {}) => {
@@ -15,18 +16,18 @@ const createLight = ({ isTouch = false } = {}) => {
 it('moves the lamp and the shadow with the frame', () => {
   const { view, key } = createLight()
 
-  view.setFrame({ isPortrait: false, height: 0.76 })
+  view.setFrame({ isPortrait: false, height: 0.76, fullShare: 0 })
   const wide = key.position.toArray()
   expect(key.angle * key.shadow.focus).toBeCloseTo(0.206, 6)
 
-  view.setFrame({ isPortrait: true, height: 1.12 })
+  view.setFrame({ isPortrait: true, height: 1.12, fullShare: 0 })
   expect(key.position.toArray()).not.toEqual(wide)
   expect(key.angle * key.shadow.focus).toBeCloseTo(0.242, 6)
 })
 
 it('keeps the direction of the light at any height of the face', () => {
   const { view, key, fill } = createLight()
-  view.setFrame({ isPortrait: false, height: 0.76 })
+  view.setFrame({ isPortrait: false, height: 0.76, fullShare: 0 })
   const directions = () => {
     view.root.updateMatrixWorld(true)
     return [key, fill].map((light) =>
@@ -43,6 +44,28 @@ it('keeps the direction of the light at any height of the face', () => {
   for (const [i, direction] of directions().entries()) {
     for (const [axis, value] of direction.entries()) expect(value).toBeCloseTo(before[i][axis], 6)
   }
+})
+
+it('opens the lamp wider and aims it lower when the whole figure is in the frame', () => {
+  const { view, key } = createLight()
+  view.setFrame({ isPortrait: false, height: 0.76, fullShare: 0 })
+  const close = { angle: key.angle, aim: key.target.position.y }
+
+  view.setFrame({ isPortrait: false, height: 1.92, fullShare: 1 })
+
+  expect(key.angle).toBeGreaterThan(close.angle)
+  expect(key.target.position.y).toBeLessThan(close.aim)
+  // Охват тени от ширины конуса не зависит
+  expect(key.angle * key.shadow.focus).toBeCloseTo(0.322, 6)
+})
+
+it.each([true, false])('never puts the lamp under the floor, portrait: %s', (isPortrait) => {
+  const { view, key } = createLight()
+  view.root.position.y = 0.8
+
+  view.setFrame({ isPortrait, height: 1, fullShare: 0 })
+
+  expect(view.root.position.y + key.position.y).toBeCloseTo(KEY_LIGHT_FLOOR_MIN, 9)
 })
 
 it('takes a smaller shadow map on a touch screen', () => {

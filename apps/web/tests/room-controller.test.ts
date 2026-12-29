@@ -35,7 +35,7 @@ const setup = () => {
   })
 
   const ticker = { invalidate: vi.fn() }
-  const maskController = new MaskController(store, loader, mask, ticker)
+  const maskController = new MaskController(store, loader, mask, { prepare: async () => {} }, ticker)
   const controller = new RoomController(store, room, light, mask, ticker)
   maskController.mount()
   controller.mount({ bake })

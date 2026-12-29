@@ -219,10 +219,10 @@ describe('CameraController: the zoom', () => {
   })
 
   it.each([
-    { name: 'out from the close plan', from: VIEW_PLAN.close, spreads: [300, 290], to: 2.08 },
+    { name: 'out from the close plan', from: VIEW_PLAN.close, spreads: [300, 290], to: 1.92 },
     { name: 'in from the full plan', from: VIEW_PLAN.full, spreads: [300, 310], to: 0.76 },
     { name: 'out and then back', from: VIEW_PLAN.close, spreads: [300, 200, 240], to: 0.76 },
-    { name: 'out with a tremble at the end', from: VIEW_PLAN.close, spreads: [300, 200, 202], to: 2.08 },
+    { name: 'out with a tremble at the end', from: VIEW_PLAN.close, spreads: [300, 200, 202], to: 1.92 },
   ])('does not get stuck between the plans: $name', ({ from, spreads, to }) => {
     const stage = createViewStage()
     stage.store.showPlan(from)
@@ -245,7 +245,7 @@ describe('CameraController: the zoom', () => {
 
     trackpad('gestureend', 0.9)
     settle()
-    expect(frameHeight()).toBeCloseTo(2.08, 6)
+    expect(frameHeight()).toBeCloseTo(1.92, 6)
   })
 
   it('waits for the end of the wheel before it goes to the plan', () => {
@@ -257,7 +257,7 @@ describe('CameraController: the zoom', () => {
       expect(store.isBetweenPlans).toBe(true)
     }
     settle()
-    expect(frameHeight()).toBeCloseTo(2.08, 6)
+    expect(frameHeight()).toBeCloseTo(1.92, 6)
 
     wheel(-50)
     settle()
@@ -278,7 +278,7 @@ describe('CameraController: the zoom', () => {
 
     for (let i = 0; i < 40; i++) wheel(100)
     settle()
-    expect(frameHeight()).toBeCloseTo(2.08, 6)
+    expect(frameHeight()).toBeCloseTo(1.92, 6)
     expect(store.canZoomOut).toBe(false)
   })
 
@@ -329,7 +329,7 @@ describe('CameraController: the zoom', () => {
 
     while (frame()) steps.push(spread())
 
-    expect(steps.at(-1)).toBeCloseTo(0.13 + 0.1 * 2.08, 6)
+    expect(steps.at(-1)).toBeCloseTo(0.13 + 0.1 * 1.92, 6)
     expect(steps.every((value, i) => i === 0 || (value >= steps[i - 1] && value - steps[i - 1] < 0.02))).toBe(true)
   })
 })
@@ -403,7 +403,7 @@ describe('CameraController: frames', () => {
     frame()
     expect(frameHeight()).toBeCloseTo(0.76 * Math.exp(0.2), 6)
     settle()
-    expect(frameHeight()).toBeCloseTo(2.08, 6)
+    expect(frameHeight()).toBeCloseTo(1.92, 6)
   })
 })
 

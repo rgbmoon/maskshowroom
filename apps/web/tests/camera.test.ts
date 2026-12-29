@@ -10,6 +10,7 @@ import { ViewStore } from '#src/stores/view'
 import { NO_INSETS, PLAN_ZOOM, TILT_MAX, TILT_MIN, ZOOM_MAX, ZOOM_MIN } from '#src/stores/view-constants'
 import type { Insets } from '#src/stores/view-constants'
 import { MASK_CENTER_Y, MASK_HEIGHT, MASK_WIDTH } from '#src/views/constants'
+import { FigureView } from '#src/views/figure'
 import { LightView } from '#src/views/light'
 import { MaskView } from '#src/views/mask'
 import { RoomView } from '#src/views/room'
@@ -22,7 +23,7 @@ type View = { turn?: number; tilt?: number; zoom?: number; insets?: Insets }
 /** Сцена с камерой, которая уже дошла до вида. */
 const createStage = (width: number, height: number, { turn, tilt = 0, zoom = 0, insets = NO_INSETS }: View = {}) => {
   const controller = { mount: vi.fn(), restore: vi.fn(), destroy: vi.fn() }
-  const [mask, room, store] = [new MaskView(), new RoomView(), new ViewStore()]
+  const [mask, figure, room, store] = [new MaskView(), new FigureView(), new RoomView(), new ViewStore()]
   // Без движения вид встаёт на место сразу
   const window = { matchMedia: (query: string) => ({ matches: query.includes('reduced') }) as MediaQueryList }
   const light = new LightView(window)
@@ -34,7 +35,9 @@ const createStage = (width: number, height: number, { turn, tilt = 0, zoom = 0, 
     view,
     controller as unknown as Controllers[1],
     controller as unknown as Controllers[2],
+    controller as unknown as Controllers[3],
     mask,
+    figure,
     room,
     light
   )
@@ -65,11 +68,11 @@ const airOf = (zoom: number, aspect: number) => {
 
 describe('frameAt', () => {
   it.each([
-    { name: 'a wide screen', aspect: 16 / 9, full: 2.08, close: 0.76, detail: 0.34, air: 0.13 },
-    { name: 'the last wide screen', aspect: 0.95, full: 2.08, close: 0.76, detail: 0.34, air: 0.13 },
-    { name: 'a tablet', aspect: 0.75, full: 2.25, close: 0.86, detail: 0.5, air: 0.24 },
-    { name: 'a short phone', aspect: 0.6, full: 2.25, close: 1, detail: 0.5, air: 0.24 },
-    { name: 'a tall phone', aspect: 0.46, full: 2.25, close: 1.12, detail: 0.3 / 0.46, air: 0.24 },
+    { name: 'a wide screen', aspect: 16 / 9, full: 1.92, close: 0.76, detail: 0.34, air: 0.13 },
+    { name: 'the last wide screen', aspect: 0.95, full: 1.92, close: 0.76, detail: 0.34, air: 0.13 },
+    { name: 'a tablet', aspect: 0.75, full: 2.05, close: 0.86, detail: 0.5, air: 0.24 },
+    { name: 'a short phone', aspect: 0.6, full: 2.05, close: 1, detail: 0.5, air: 0.24 },
+    { name: 'a tall phone', aspect: 0.46, full: 2.05, close: 1.12, detail: 0.3 / 0.46, air: 0.24 },
     { name: 'a very tall phone', aspect: 0.32, full: 2.5, close: 1.12, detail: 0.84, air: 0.24 },
   ])('follows the design on $name', ({ aspect, full, close, detail, air }) => {
     const heightAt = (zoom: number) => frameAt(zoom, aspect).height
