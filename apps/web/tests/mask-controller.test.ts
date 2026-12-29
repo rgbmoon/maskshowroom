@@ -194,4 +194,48 @@ describe('MaskController', () => {
     await store.select('c')
     expect(loads).toHaveLength(2)
   })
+
+  it('moves the mask on the fly without loading it again', async () => {
+    const { loads, store, view, ticker } = setup()
+    store.preview(showroomOf('a'))
+    loads[0].resolve(createModel().model)
+    await settle()
+    const setFit = vi.spyOn(view, 'setFit')
+    ticker.invalidate.mockClear()
+
+    const fit = { ...SHOWROOM_FIXTURE.fit, scale: 2 }
+    store.setFit(fit)
+
+    expect(setFit.mock.calls).toEqual([[fit]])
+    expect(ticker.invalidate).toHaveBeenCalledTimes(1)
+    expect(loads).toHaveLength(1)
+  })
+
+  it('shows the model with the fit changed while it was loading', async () => {
+    const { loads, store, view } = setup()
+    const setModel = vi.spyOn(view, 'setModel')
+    const { model } = createModel()
+    store.preview(showroomOf('a'))
+    const fit = { ...SHOWROOM_FIXTURE.fit, scale: 2 }
+    store.setFit(fit)
+    loads[0].resolve(model)
+    await settle()
+
+    expect(setModel.mock.calls).toEqual([[model, fit]])
+  })
+
+  it('takes the mask off the stage and frees it when the store is cleared', async () => {
+    const { loads, store, ticker, isShown } = setup()
+    const { model, disposed } = createModel()
+    store.preview(showroomOf('a'))
+    loads[0].resolve(model)
+    await settle()
+    ticker.invalidate.mockClear()
+
+    store.clear()
+
+    expect(isShown(model)).toBe(false)
+    expect(disposed).toHaveBeenCalledTimes(1)
+    expect(ticker.invalidate).toHaveBeenCalledTimes(1)
+  })
 })

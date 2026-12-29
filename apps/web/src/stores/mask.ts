@@ -4,7 +4,7 @@ import { action, computed, makeObservable, observable, runInAction } from 'mobx'
 import { TOKENS } from '#src/tokens'
 
 import { MASK_STATUS, STAGE_STATUS } from './constants'
-import type { MaskShowroom, MaskSource, MaskStatus, StageStatus } from './types'
+import type { MaskContent, MaskFit, MaskSource, MaskStatus, StageStatus } from './types'
 
 /**
  * Выбранная маска. Стор получает её данные со ссылкой на модель, контроллер сцены грузит модель и отчитывается методами
@@ -18,9 +18,11 @@ export class MaskStore {
   /** Доля загрузки модели, от 0 до 1, с шагом в процент. */
   @observable progress = 0
   /** `null`, пока данные выбранной маски не пришли. */
-  @observable.ref showroom: MaskShowroom | null = null
+  @observable.ref showroom: MaskContent | null = null
   /** Маска, которая сейчас на экране: пока грузится следующая и при ошибке это прежняя. По ней красится комната. */
-  @observable.ref shown: MaskShowroom | null = null
+  @observable.ref shown: MaskContent | null = null
+  /** Посадка, которую меняют на лету; `null` — посадка из данных маски. */
+  @observable.ref fit: MaskFit | null = null
 
   private readonly source: MaskSource
   private request: AbortController | null = null
@@ -44,6 +46,7 @@ export class MaskStore {
     if (id === this.selectedId && this.status !== MASK_STATUS.error) return
 
     this.selectedId = id
+    this.fit = null
     this.linkRenewed = false
     await this.fetchShowroom(id)
   }
@@ -53,25 +56,50 @@ export class MaskStore {
     if (this.selectedId !== null) await this.select(this.selectedId)
   }
 
+  /** Показывает модель без публичной записи. Повторный вызов загружает её заново. */
   @action
-  setStage(stage: StageStatus): void {
-    this.stage = stage
-    if (this.canShow) return
+  preview({ model, fit, roomColor }: MaskContent): void {
+    if (!this.canShow) return
 
+    this.request?.abort()
+    this.selectedId = null
+    this.fit = null
+    this.progress = 0
+    this.status = MASK_STATUS.loading
+    // Новый объект: по нему сцена узнаёт о повторе, а отчёты о прошлой загрузке отсеиваются
+    this.showroom = { model, fit, roomColor }
+  }
+
+  /** Меняет посадку маски на экране; модель заново не загружается. */
+  @action
+  setFit(fit: MaskFit): void {
+    this.fit = fit
+  }
+
+  /** Убирает маску и отменяет загрузку. */
+  @action
+  clear(): void {
     this.request?.abort()
     this.selectedId = null
     this.showroom = null
     this.shown = null
+    this.fit = null
     this.status = MASK_STATUS.idle
   }
 
   @action
-  reportProgress(showroom: MaskShowroom, share: number): void {
+  setStage(stage: StageStatus): void {
+    this.stage = stage
+    if (!this.canShow) this.clear()
+  }
+
+  @action
+  reportProgress(showroom: MaskContent, share: number): void {
     if (this.isLoading(showroom)) this.progress = Math.floor(share * 100) / 100
   }
 
   @action
-  reportReady(showroom: MaskShowroom): void {
+  reportReady(showroom: MaskContent): void {
     if (!this.isLoading(showroom)) return
 
     this.shown = showroom
@@ -79,21 +107,24 @@ export class MaskStore {
   }
 
   @action
-  reportError(showroom: MaskShowroom): void {
+  reportError(showroom: MaskContent): void {
     if (this.isLoading(showroom)) this.status = MASK_STATUS.error
   }
 
-  /** Срок ссылки на модель истёк: один раз берём новую, второй отказ подряд — ошибка. */
+  /**
+   * Срок ссылки на модель истёк: один раз берём новую, второй отказ подряд — ошибка. У модели без публичной записи новую
+   * ссылку взять негде.
+   */
   @action
-  async reportExpired(showroom: MaskShowroom): Promise<void> {
+  async reportExpired(showroom: MaskContent): Promise<void> {
     if (!this.isLoading(showroom)) return
-    if (this.linkRenewed) {
+    if (this.linkRenewed || this.selectedId === null) {
       this.status = MASK_STATUS.error
       return
     }
 
     this.linkRenewed = true
-    await this.fetchShowroom(showroom.id)
+    await this.fetchShowroom(this.selectedId)
   }
 
   @action
@@ -120,7 +151,7 @@ export class MaskStore {
     }
   }
 
-  private isLoading(showroom: MaskShowroom): boolean {
+  private isLoading(showroom: MaskContent): boolean {
     return this.showroom === showroom && this.status === MASK_STATUS.loading
   }
 }

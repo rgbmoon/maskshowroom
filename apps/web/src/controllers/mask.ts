@@ -7,13 +7,16 @@ import type { Ticker } from '#src/engine/ticker'
 import type { ModelLoader } from '#src/engine/types'
 import { disposeObject } from '#src/engine/utils'
 import type { MaskStore } from '#src/stores/mask'
-import type { MaskShowroom } from '#src/stores/types'
+import type { MaskContent } from '#src/stores/types'
 import { TOKENS } from '#src/tokens'
 import type { MaskView } from '#src/views/mask'
 
 import { LINK_EXPIRED_STATUS } from './constants'
 
-/** Показывает маску, выбранную в сторе. Прежняя остаётся на экране, пока новая не готова, и при ошибке тоже. */
+/**
+ * Показывает маску, выбранную в сторе, с посадкой, которую меняют на лету. Прежняя остаётся на экране, пока новая не
+ * готова, и при ошибке тоже.
+ */
 @injectable()
 export class MaskController extends LiveController {
   private readonly store: MaskStore
@@ -21,6 +24,7 @@ export class MaskController extends LiveController {
   private readonly view: MaskView
   private readonly ticker: Pick<Ticker, 'invalidate'>
   private loading: AbortController | null = null
+  private hasModel = false
 
   constructor(
     @inject(TOKENS.maskStore) store: MaskStore,
@@ -43,6 +47,23 @@ export class MaskController extends LiveController {
         if (showroom) void this.show(showroom)
       }
     )
+    this.watch(
+      () => this.store.fit,
+      (fit) => {
+        if (!fit || !this.hasModel) return
+        this.view.setFit(fit)
+        this.ticker.invalidate()
+      }
+    )
+    this.watch(
+      () => this.store.shown === null,
+      (isCleared) => {
+        if (!isCleared || !this.hasModel) return
+        this.view.setModel(null)
+        this.hasModel = false
+        this.ticker.invalidate()
+      }
+    )
   }
 
   override destroy(): void {
@@ -51,7 +72,7 @@ export class MaskController extends LiveController {
     this.view.destroy()
   }
 
-  private async show(showroom: MaskShowroom): Promise<void> {
+  private async show(showroom: MaskContent): Promise<void> {
     const loading = new AbortController()
     this.loading = loading
     const { signal } = loading
@@ -64,7 +85,9 @@ export class MaskController extends LiveController {
       })
       // Отмена могла прийти, когда загрузчик уже отдал модель
       signal.throwIfAborted()
-      this.view.setModel(model, showroom.fit)
+      // Пока модель грузилась, посадку могли поменять
+      this.view.setModel(model, this.store.fit ?? showroom.fit)
+      this.hasModel = true
     } catch (error) {
       if (model) disposeObject(model)
       if (signal.aborted) return

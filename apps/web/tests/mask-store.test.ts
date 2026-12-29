@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MASK_STATUS, STAGE_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
+import type { MaskContent } from '#src/stores/types'
 import { SHOWROOM_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 import type { Showroom } from '@maskshowroom/contracts/showrooms'
 
@@ -10,6 +11,11 @@ configure({ enforceActions: 'always' })
 
 const A: Showroom = { ...SHOWROOM_FIXTURE, id: 'a' }
 const B: Showroom = { ...SHOWROOM_FIXTURE, id: 'b' }
+const PREVIEW: MaskContent = {
+  model: SHOWROOM_FIXTURE.model,
+  fit: SHOWROOM_FIXTURE.fit,
+  roomColor: SHOWROOM_FIXTURE.roomColor,
+}
 
 /** Источник, ответы которого тест выдаёт сам и в любом порядке. Отмену он нарочно не замечает. */
 const createStore = () => {
@@ -181,5 +187,62 @@ describe('MaskStore', () => {
 
     expect(store).toMatchObject({ canShow: false, selectedId: null, status: MASK_STATUS.idle })
     expect(calls).toHaveLength(1)
+  })
+
+  it('previews a model without a public record and drops the chosen mask', async () => {
+    const { store, calls } = createStore()
+    void store.select(A.id)
+    store.preview(PREVIEW)
+    expect(calls[0].signal.aborted).toBe(true)
+    expect(store).toMatchObject({ selectedId: null, status: MASK_STATUS.loading, showroom: PREVIEW })
+
+    store.reportReady(store.showroom!)
+    expect(store).toMatchObject({ status: MASK_STATUS.ready, shown: PREVIEW })
+  })
+
+  it('tells a repeated preview from the previous one', () => {
+    const { store } = createStore()
+    store.preview(PREVIEW)
+    const first = store.showroom!
+    store.preview(PREVIEW)
+
+    store.reportError(first)
+    expect(store.status).toBe(MASK_STATUS.loading)
+  })
+
+  it('has no way to renew the link of a preview', async () => {
+    const { store, calls } = createStore()
+    store.preview(PREVIEW)
+    await store.reportExpired(store.showroom!)
+
+    expect(store.status).toBe(MASK_STATUS.error)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('changes the fit without a new load and forgets it with the next mask', async () => {
+    const { store } = createStore()
+    store.preview(PREVIEW)
+    const { showroom } = store
+    const fit = { ...PREVIEW.fit, scale: 2 }
+    store.setFit(fit)
+    expect(store.fit).toBe(fit)
+    expect(store.showroom).toBe(showroom)
+
+    store.preview(PREVIEW)
+    expect(store.fit).toBeNull()
+    store.setFit(fit)
+    void store.select(A.id)
+    expect(store.fit).toBeNull()
+  })
+
+  it('clears the stage and ignores the late reports', () => {
+    const { store } = createStore()
+    store.preview(PREVIEW)
+    const showroom = store.showroom!
+    store.reportReady(showroom)
+    store.clear()
+    store.reportReady(showroom)
+
+    expect(store).toMatchObject({ showroom: null, shown: null, fit: null, status: MASK_STATUS.idle })
   })
 })
