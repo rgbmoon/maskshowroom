@@ -86,8 +86,9 @@ const FILE_RULES = [
   { id: 'dump-file', hint: 'дамп данных', pattern: /\.(dump|bak|sql\.gz)$/ },
   {
     id: 'model-file',
-    hint: 'модель маски; в git лежат только модели из папок fixtures/',
-    pattern: /^(?!(?:.*\/)?fixtures\/).*\.(glb|gltf|fbx|obj|stl|blend\d*|ztl|zpr|usdz|spp)$/i,
+    hint: 'модель маски; в git лежат только модели из папок fixtures/ и своя фигура из apps/web/src/assets/figure/',
+    pattern:
+      /^(?!(?:.*\/)?fixtures\/)(?!apps\/web\/src\/assets\/figure\/[^/]+\.glb$).*\.(glb|gltf|fbx|obj|stl|blend\d*|ztl|zpr|usdz|spp)$/i,
   },
 ]
 
