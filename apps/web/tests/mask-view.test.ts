@@ -6,8 +6,10 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
+  Texture,
   Uint16BufferAttribute,
   Vector3,
 } from 'three'
@@ -167,5 +169,43 @@ describe('MaskView', () => {
     view.root.scale.setScalar(1)
 
     expectBounds(view, [-0.13, -0.08, 0], [0.13, 0.04, 0.1])
+  })
+
+  it('casts and receives shadows', () => {
+    const view = new MaskView()
+    const model = createBox([0, 0, 0], [1, 1, 1])
+
+    view.setModel(model)
+
+    const mesh = model.children[0]
+    expect(mesh).toMatchObject({ castShadow: true, receiveShadow: true })
+
+    const freed = vi.fn()
+    mesh.customDepthMaterial?.addEventListener('dispose', freed)
+    view.setModel(null)
+    expect(freed).toHaveBeenCalledOnce()
+  })
+
+  it('adds the shared reflections to every mask and never frees them', () => {
+    const view = new MaskView()
+    const createLit = () => new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    const [first, second, unlit] = [createLit(), createLit(), new Mesh(new BoxGeometry(), new MeshBasicMaterial())]
+    const [reflections, next] = [new Texture(), new Texture()]
+    const freed = vi.fn()
+    reflections.addEventListener('dispose', freed)
+
+    view.setReflections(reflections)
+    view.setModel(first)
+    expect(first.material.envMap).toBe(reflections)
+
+    view.setModel(second)
+    expect(second.material.envMap).toBe(reflections)
+    expect(freed).not.toHaveBeenCalled()
+
+    view.setReflections(next)
+    expect(second.material.envMap).toBe(next)
+
+    view.setModel(unlit)
+    expect(unlit.material.envMap).toBeNull()
   })
 })

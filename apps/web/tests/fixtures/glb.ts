@@ -1,4 +1,5 @@
 import { BoxGeometry } from 'three'
+import type { BufferGeometry } from 'three'
 
 import { encodeAttributes } from './meshopt'
 
@@ -9,6 +10,11 @@ export type MaskOptions = {
   size?: readonly [number, number, number]
   center?: readonly [number, number, number]
   segments?: number
+  /** Форма вместо коробки: растягивается до габаритов `size`. */
+  shape?: BufferGeometry
+  /** Цвет материала без текстуры, линейные доли. */
+  baseColor?: readonly [number, number, number]
+  roughness?: number
   color?: Image
   normal?: Image
   /** Цвет без освещения: на экране он совпадает с цветом текстуры. */
@@ -22,20 +28,22 @@ const SHORT = 5122
 const BYTE = 5120
 const UNSIGNED_SHORT = 5123
 
-/** Маска-коробка в формате GLB. */
+/** Маска в формате GLB, по умолчанию коробка. */
 export const createGlb = ({
   size = [0.2, 0.2, 0.1],
   center = [0, 0, 0],
   segments = 2,
+  shape = new BoxGeometry(2, 2, 2, segments, segments, segments),
+  baseColor = [1, 1, 1],
+  roughness = 1,
   color,
   normal,
   unlit = false,
   compressed = false,
 }: MaskOptions = {}): Buffer<ArrayBuffer> => {
-  const geometry = new BoxGeometry(2, 2, 2, segments, segments, segments)
-  const { position, normal: normals, uv } = geometry.attributes
+  const { position, normal: normals, uv } = shape.attributes
   const { count } = position
-  const indices = Uint16Array.from(geometry.index!.array)
+  const indices = Uint16Array.from(shape.index!.array)
 
   const parts: Uint8Array[] = []
   let length = 0
@@ -110,7 +118,12 @@ export const createGlb = ({
   }
 
   const material = {
-    pbrMetallicRoughness: { metallicFactor: 0, ...(color && { baseColorTexture: addTexture(color) }) },
+    pbrMetallicRoughness: {
+      metallicFactor: 0,
+      baseColorFactor: [...baseColor, 1],
+      roughnessFactor: roughness,
+      ...(color && { baseColorTexture: addTexture(color) }),
+    },
     ...(normal && { normalTexture: addTexture(normal) }),
     ...(unlit && { extensions: { KHR_materials_unlit: {} } }),
   }

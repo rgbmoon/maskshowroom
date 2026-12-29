@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 
+import { oklchToHex } from '#src/utils/oklch'
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
 import { MODEL_LINK_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 import type { Showroom } from '@maskshowroom/contracts/showrooms'
@@ -8,8 +9,9 @@ import { createGlb } from '../tests/fixtures/glb'
 import type { Image } from '../tests/fixtures/glb'
 import { createPng } from '../tests/fixtures/images'
 import type { Rgb } from '../tests/fixtures/images'
+import { createFaceShape } from '../tests/fixtures/shapes'
 
-export type Mask = { id: string; title: string; color: Rgb; glb: Buffer<ArrayBuffer> }
+export type Mask = { id: string; title: string; color: Rgb; roomColor: string; glb: Buffer<ArrayBuffer> }
 
 const idOf = (index: number) => `${String(index).repeat(8)}-1111-4111-8111-111111111111`
 
@@ -23,10 +25,16 @@ export const createMasks = async (page: Page): Promise<Mask[]> => {
   const png = (color: Rgb, side: number): Image => ({ mimeType: 'image/png', data: createPng(side, color) })
 
   return [
-    { title: 'Red', color: red, glb: createGlb({ size: [20, 16, 8], color: png(red, 64), unlit: true }) },
+    {
+      title: 'Red',
+      color: red,
+      roomColor: oklchToHex({ l: 0.7, c: 0.09, h: 33 }),
+      glb: createGlb({ size: [20, 16, 8], color: png(red, 64), unlit: true }),
+    },
     {
       title: 'Green',
       color: green,
+      roomColor: oklchToHex({ l: 0.49, c: 0.08, h: 150 }),
       // Как файлы сервера: сжатые вершины и WebP
       glb: createGlb({
         size: [0.2, 0.3, 0.1],
@@ -39,6 +47,7 @@ export const createMasks = async (page: Page): Promise<Mask[]> => {
     {
       title: 'Blue',
       color: blue,
+      roomColor: oklchToHex({ l: 0.66, c: 0.1, h: 265 }),
       glb: createGlb({ segments: 5, color: png(blue, 32), unlit: true }),
     },
   ].map((mask, index) => ({ ...mask, id: idOf(index + 1) }))
@@ -49,11 +58,46 @@ export const createLitMask = (): Mask => ({
   id: idOf(4),
   title: 'Lit',
   color: [180, 180, 180],
+  roomColor: oklchToHex({ l: 0.75, c: 0.012, h: 70 }),
   glb: createGlb({
     segments: 7,
     color: { mimeType: 'image/png', data: createPng(256, [180, 180, 180]) },
     normal: { mimeType: 'image/png', data: createPng(64, [128, 128, 255]) },
   }),
+})
+
+/** Личина с прорезями глаз под чёрным лаком: у неё есть и тень с просветами, и отражения. */
+export const createLacquerMask = (roomColor = oklchToHex({ l: 0.72, c: 0.09, h: 60 })): Mask => ({
+  id: idOf(5),
+  title: 'Lacquer',
+  color: [0, 0, 0],
+  roomColor,
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0, 0, 0], roughness: 0.15 }),
+})
+
+/** Та же личина без толщины: одна поверхность, видимая только спереди. */
+export const createShellMask = (): Mask => ({
+  ...createLacquerMask(),
+  id: idOf(6),
+  title: 'Shell',
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape({ isShell: true }), roughness: 0.6 }),
+})
+
+/** Почти белая личина: на ней первой пропадает рельеф. */
+export const createWhiteMask = (): Mask => ({
+  ...createLacquerMask(oklchToHex({ l: 0.76, c: 0.012, h: 70 })),
+  id: idOf(7),
+  title: 'White',
+  color: [255, 255, 255],
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.9, 0.9, 0.9], roughness: 0.5 }),
+})
+
+/** Тёмная матовая личина: ярких бликов на ней нет, и сжимать нечего. */
+export const createDarkMask = (): Mask => ({
+  ...createLacquerMask(oklchToHex({ l: 0.48, c: 0.07, h: 150 })),
+  id: idOf(8),
+  title: 'Dark',
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.02, 0.05, 0.03], roughness: 0.6 }),
 })
 
 /** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
@@ -62,12 +106,12 @@ export const serveMasks = async (page: Page, masks: Mask[]) => {
   const links = new Map<string, Mask>()
   const answers = { model: (route: Route, mask: Mask): Promise<void> => fulfillModel(route, mask) }
 
-  const summaries = masks.map(({ id, title }) => ({
+  const summaries = masks.map(({ id, title, roomColor }) => ({
     id,
     title,
     previewUrl: null,
     cutoutUrl: null,
-    roomColor: '#b0aea6',
+    roomColor,
   }))
   await page.route('**/api/showrooms', (route) => route.fulfill({ json: { items: summaries } }))
   await page.route('**/api/showrooms/*', async (route) => {

@@ -1,14 +1,22 @@
-import type { Camera, Object3D, Scene } from 'three'
+import type { Camera, Object3D, Scene, Texture } from 'three'
 
 /** Сцена глазами хоста канваса: что рисовать и какой камерой. */
 export type StageScene = {
   readonly scene: Scene
   readonly camera: Camera
   /** Запускает контроллеры сцены. */
-  mount: () => void
+  mount: (reflections: ReflectionSource) => void
+  /** Контекст WebGL вернулся после потери: снимает заново то, что лежало только на видеокарте. */
+  restore: () => void
   /** Размер канваса в CSS-пикселях, оба числа больше нуля. */
   resize: (width: number, height: number) => void
   destroy: () => void
+}
+
+/** Делает карты отражений. Рендерера сцена не видит: он появляется вместе с канвасом. */
+export type ReflectionSource = {
+  /** Снимает карту с окружения. Карта действует до следующего вызова: тогда её память освобождается. */
+  bake: (surroundings: Scene) => Texture
 }
 
 /** Та часть `window`, на которой стоит тикер: в тесте кадры выдаёт сам тест. */

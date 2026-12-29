@@ -1,11 +1,13 @@
 import { inject, injectable } from 'inversify'
-import { SRGBColorSpace, WebGLRenderer } from 'three'
+import { CustomToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
 
 import { TOKENS } from '#src/tokens'
 
 import { PIXEL_RATIO_MAX } from './constants'
+import { ReflectionBaker } from './reflection-baker'
 import type { Ticker } from './ticker'
 import type { StageScene } from './types'
+import { installToneMapping } from './utils'
 
 /** Канвас на странице: создаёт его, держит по размеру хоста и рисует на нём сцену по кадрам тикера. */
 @injectable()
@@ -15,6 +17,7 @@ export class StageHost {
   private readonly stage: StageScene
   private readonly observer = new ResizeObserver(() => this.resize())
   private renderer: WebGLRenderer | null = null
+  private reflections: ReflectionBaker | null = null
   private density: MediaQueryList | null = null
 
   constructor(
@@ -34,13 +37,19 @@ export class StageHost {
     const context = canvas.getContext('webgl2', { alpha: false, antialias: true })
     if (!context) return false
 
+    installToneMapping()
     this.renderer = new WebGLRenderer({ canvas, context })
     this.renderer.outputColorSpace = SRGBColorSpace
-    // three.js сам восстанавливает буферы и текстуры, от нас нужен только новый кадр
+    // Сжимает только яркое: светлая маска не выгорает. Точный цвет держат материалы с `toneMapped = false`
+    this.renderer.toneMapping = CustomToneMapping
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFShadowMap
+    this.reflections = new ReflectionBaker(this.renderer)
+    // Слушатель three.js стоит раньше: к нашему рендерер уже восстановлен
     canvas.addEventListener('webglcontextrestored', this.onContextRestored)
     this.element.append(canvas)
 
-    this.stage.mount()
+    this.stage.mount(this.reflections)
     this.ticker.start(this.render)
     this.observer.observe(this.element)
     this.watchDensity()
@@ -52,6 +61,8 @@ export class StageHost {
     this.density?.removeEventListener('change', this.onDensityChange)
     this.ticker.stop()
     this.stage.destroy()
+    this.reflections?.dispose()
+    this.reflections = null
     if (!this.renderer) return
 
     const { domElement } = this.renderer
@@ -88,5 +99,9 @@ export class StageHost {
     this.renderer?.render(this.stage.scene, this.stage.camera)
   }
 
-  private readonly onContextRestored = (): void => this.ticker.invalidate()
+  /** Буферы и текстуры three.js загружает снова сам. */
+  private readonly onContextRestored = (): void => {
+    this.stage.restore()
+    this.ticker.invalidate()
+  }
 }
