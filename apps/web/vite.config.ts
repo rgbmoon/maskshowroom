@@ -1,9 +1,10 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 // Декораторы inversify и MobX компилирует oxc по `experimentalDecorators` из tsconfig.json
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     // Веб и API живут на одном адресе, как и на сервере; в Compose адрес API приходит из окружения
     proxy: {

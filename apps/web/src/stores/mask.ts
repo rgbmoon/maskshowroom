@@ -19,6 +19,8 @@ export class MaskStore {
   @observable progress = 0
   /** `null`, пока данные выбранной маски не пришли. */
   @observable.ref showroom: MaskShowroom | null = null
+  /** Маска, которая сейчас на экране: пока грузится следующая и при ошибке это прежняя. По ней красится комната. */
+  @observable.ref shown: MaskShowroom | null = null
 
   private readonly source: MaskSource
   private request: AbortController | null = null
@@ -59,6 +61,7 @@ export class MaskStore {
     this.request?.abort()
     this.selectedId = null
     this.showroom = null
+    this.shown = null
     this.status = MASK_STATUS.idle
   }
 
@@ -69,7 +72,10 @@ export class MaskStore {
 
   @action
   reportReady(showroom: MaskShowroom): void {
-    if (this.isLoading(showroom)) this.status = MASK_STATUS.ready
+    if (!this.isLoading(showroom)) return
+
+    this.shown = showroom
+    this.status = MASK_STATUS.ready
   }
 
   @action

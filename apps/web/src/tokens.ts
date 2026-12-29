@@ -13,4 +13,7 @@ export const TOKENS = {
   glbLoader: Symbol('glbLoader'),
   maskView: Symbol('maskView'),
   maskController: Symbol('maskController'),
+  roomView: Symbol('roomView'),
+  lightView: Symbol('lightView'),
+  roomController: Symbol('roomController'),
 } as const

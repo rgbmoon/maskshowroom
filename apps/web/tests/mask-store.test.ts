@@ -130,6 +130,23 @@ describe('MaskStore', () => {
     expect(store.status).toBe(MASK_STATUS.ready)
   })
 
+  it('keeps the mask on screen while the next one is loading and when it fails', async () => {
+    const { store, calls } = await createLoading()
+    expect(store.shown).toBeNull()
+    store.reportReady(A)
+    expect(store.shown).toBe(A)
+
+    const selecting = store.select(B.id)
+    calls[1].resolve(B)
+    await selecting
+    expect(store.shown).toBe(A)
+    store.reportError(B)
+    expect(store.shown).toBe(A)
+
+    store.setStage(STAGE_STATUS.failed)
+    expect(store.shown).toBeNull()
+  })
+
   it('renews an expired link once per choice', async () => {
     const { store, calls } = await createLoading()
 
