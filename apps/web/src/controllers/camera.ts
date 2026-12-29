@@ -270,6 +270,7 @@ export class CameraController extends LiveController {
     this.light.setFrame({
       isPortrait: isPortrait(zone.width / zone.height),
       height: (frame.height * size.height) / zone.height,
+      fullShare: frame.fullShare,
     })
   }
 }

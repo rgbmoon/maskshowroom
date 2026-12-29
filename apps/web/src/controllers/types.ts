@@ -7,6 +7,8 @@ export type Frame = {
   readonly centerY: number
   /** Сдвиг лица вправо, доля ширины. */
   readonly shift: number
+  /** Насколько кадр отошёл от близкого плана к общему, от 0 до 1. */
+  readonly fullShare: number
 }
 
 /** Величина в движении: значение и скорость в секунду. */

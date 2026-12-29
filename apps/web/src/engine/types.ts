@@ -67,16 +67,16 @@ declare global {
 /** Та часть `window`, по которой жесты узнают, что окно потеряло фокус. */
 export type GestureWindow = Pick<Window, 'addEventListener'>
 
-/** Где лежит модель и сколько байтов ждать. */
+/** Где лежит модель и сколько байтов ждать: размер нужен только для доли скачанного. */
 export type ModelFile = {
   readonly url: string
-  readonly sizeBytes: number
+  readonly sizeBytes?: number
 }
 
 export type ModelLoadOptions = {
   signal: AbortSignal
   /** Доля скачанного, от 0 до 1. */
-  onProgress: (share: number) => void
+  onProgress?: (share: number) => void
 }
 
 export type ModelLoader = {

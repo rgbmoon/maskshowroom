@@ -33,10 +33,10 @@ const framesOf = (aspect: number): Frame[] => {
   const shift = FACE_SHIFT.share * clamp((aspect - PORTRAIT_ASPECT) / (FACE_SHIFT.fullAspect - PORTRAIT_ASPECT), 0, 1)
 
   return [
-    { height: full, centerY: HEAD_TOP + fullAir - full / 2, shift },
-    { height: close, centerY: HEAD_TOP + closeAir - close / 2, shift },
-    { height: detail, centerY: MASK_CENTER_Y, shift: 0 },
-    { height: FRAME_HEIGHT.limit, centerY: MASK_CENTER_Y, shift: 0 },
+    { height: full, centerY: HEAD_TOP + fullAir - full / 2, shift, fullShare: 1 },
+    { height: close, centerY: HEAD_TOP + closeAir - close / 2, shift, fullShare: 0 },
+    { height: detail, centerY: MASK_CENTER_Y, shift: 0, fullShare: 0 },
+    { height: FRAME_HEIGHT.limit, centerY: MASK_CENTER_Y, shift: 0, fullShare: 0 },
   ]
 }
 
@@ -65,6 +65,7 @@ export const frameAt = (zoom: number, aspect: number): Frame => {
     height,
     centerY: from.centerY + (to.centerY - from.centerY) * share,
     shift: from.shift + (to.shift - from.shift) * share,
+    fullShare: from.fullShare + (to.fullShare - from.fullShare) * share,
   }
 }
 

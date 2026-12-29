@@ -1,6 +1,7 @@
 import { ContainerModule } from 'inversify'
 
 import { CameraController } from '#src/controllers/camera'
+import { FigureController } from '#src/controllers/figure'
 import { MaskController } from '#src/controllers/mask'
 import { RoomController } from '#src/controllers/room'
 import { GlbLoader } from '#src/engine/glb-loader'
@@ -8,6 +9,7 @@ import { StageGestures } from '#src/engine/stage-gestures'
 import { StageHost } from '#src/engine/stage-host'
 import { Ticker } from '#src/engine/ticker'
 import { TOKENS } from '#src/tokens'
+import { FigureView } from '#src/views/figure'
 import { LightView } from '#src/views/light'
 import { MaskView } from '#src/views/mask'
 import { RoomView } from '#src/views/room'
@@ -21,6 +23,8 @@ export const stageModule = new ContainerModule(({ bind }) => {
   bind(TOKENS.glbLoader).to(GlbLoader)
   bind(TOKENS.maskView).to(MaskView)
   bind(TOKENS.maskController).to(MaskController)
+  bind(TOKENS.figureView).to(FigureView)
+  bind(TOKENS.figureController).to(FigureController)
   bind(TOKENS.roomView).to(RoomView)
   bind(TOKENS.lightView).to(LightView)
   bind(TOKENS.roomController).to(RoomController)

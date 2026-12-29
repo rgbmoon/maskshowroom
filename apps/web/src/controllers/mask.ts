@@ -12,16 +12,18 @@ import { TOKENS } from '#src/tokens'
 import type { MaskView } from '#src/views/mask'
 
 import { LINK_EXPIRED_STATUS } from './constants'
+import type { FigureController } from './figure'
 
 /**
  * Показывает маску, выбранную в сторе, с посадкой, которую меняют на лету. Прежняя остаётся на экране, пока новая не
- * готова, и при ошибке тоже.
+ * готова, и при ошибке тоже. Готовая маска ждёт фигуру: первой они показываются вместе.
  */
 @injectable()
 export class MaskController extends LiveController {
   private readonly store: MaskStore
   private readonly loader: ModelLoader
   private readonly view: MaskView
+  private readonly figure: Pick<FigureController, 'prepare'>
   private readonly ticker: Pick<Ticker, 'invalidate'>
   private loading: AbortController | null = null
   private hasModel = false
@@ -30,12 +32,14 @@ export class MaskController extends LiveController {
     @inject(TOKENS.maskStore) store: MaskStore,
     @inject(TOKENS.glbLoader) loader: ModelLoader,
     @inject(TOKENS.maskView) view: MaskView,
+    @inject(TOKENS.figureController) figure: Pick<FigureController, 'prepare'>,
     @inject(TOKENS.ticker) ticker: Pick<Ticker, 'invalidate'>
   ) {
     super()
     this.store = store
     this.loader = loader
     this.view = view
+    this.figure = figure
     this.ticker = ticker
   }
 
@@ -79,10 +83,12 @@ export class MaskController extends LiveController {
     let model: Object3D | null = null
 
     try {
+      const figure = this.figure.prepare()
       model = await this.loader.load(showroom.model, {
         signal,
         onProgress: (share) => this.store.reportProgress(showroom, share),
       })
+      await figure
       // Отмена могла прийти, когда загрузчик уже отдал модель
       signal.throwIfAborted()
       // Пока модель грузилась, посадку могли поменять

@@ -42,6 +42,8 @@ export class GlbLoader implements ModelLoader {
       throw new ModelLoadError(`Cannot download the model (HTTP ${status})`, { status })
     }
 
+    if (!onProgress || !sizeBytes) return response.arrayBuffer()
+
     let loaded = 0
     const counted = body.pipeThrough(
       new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({

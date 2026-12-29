@@ -1,8 +1,14 @@
 /** Так сервер отвечает на ссылку, срок которой истёк. */
 export const LINK_EXPIRED_STATUS = 403
 
-/** Высота лица над полом, метры. На неё встают маска, свет и камера. */
-export const FACE_HEIGHT = 1.616
+/** Модель фигуры: на телефоне и планшете — лёгкая. Адрес даёт сборка. */
+export const FIGURE_URL = {
+  desktop: new URL('../assets/figure/figure.glb', import.meta.url).href,
+  touch: new URL('../assets/figure/figure-lite.glb', import.meta.url).href,
+} as const
+
+/** Высота лица над полом, метры: столько даёт стойка фигуры. На неё встают свет, камера и маска, пока фигуры нет. */
+export const FACE_HEIGHT = 1.4684
 /** Верх головы над точкой лица, метры. */
 export const HEAD_TOP = 0.13
 
@@ -22,9 +28,9 @@ export const ASPECT_MIN = 0.25
 
 /** Высота кадра у лица, метры. На портретном экране её задаёт ширина `width`, но в пределах от `min` до `max`. */
 export const FRAME_HEIGHT = {
-  wide: { full: 2.08, close: 0.76, detail: 0.34 },
+  wide: { full: 1.92, close: 0.76, detail: 0.34 },
   portrait: {
-    full: { width: 0.8, min: 2.25, max: Infinity },
+    full: { width: 0.8, min: 2.05, max: Infinity },
     close: { width: 0.6, min: 0.86, max: 1.12 },
     detail: { width: 0.3, min: 0.5, max: Infinity },
   },
