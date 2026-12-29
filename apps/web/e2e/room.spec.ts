@@ -128,11 +128,18 @@ test('reflects the softboxes in the lacquer', async ({ page }) => {
   await page.goto('/')
   await show(page, mask)
 
-  // Лоб и щёки: сам лак чёрный, всё светлое на нём — отражения
-  const { values } = brightnessOf(await capture(page), { left: 0.42, right: 0.58, top: 0.25, bottom: 0.55 })
+  // Лоб: сам лак чёрный, всё светлое на нём — отражения. Лампа бликует ниже, у носа
+  const { values, columns } = brightnessOf(await capture(page), { left: 0.45, right: 0.55, top: 0.24, bottom: 0.27 })
+  const byColumn = Array.from({ length: columns }, (_, x) => {
+    const column = values.filter((_, i) => i % columns === x)
+    return column.reduce((sum, value) => sum + value, 0) / column.length
+  })
+  const peak = Math.max(...byColumn)
+  const around = [...byColumn].sort((a, b) => a - b)[Math.floor(columns / 2)]
 
-  const glare = values.filter((value) => value > 0.3 && value < 0.9).length / values.length
-  expect(glare).toBeGreaterThan(0.03)
+  // Длинный софтбокс слева — вертикальная полоса на левой половине лба
+  expect(peak).toBeGreaterThan(3 * around)
+  expect(byColumn.indexOf(peak)).toBeLessThan(columns / 2)
 })
 
 test('brings the room, the shadow and the reflections back after a lost context', async ({ page }) => {
