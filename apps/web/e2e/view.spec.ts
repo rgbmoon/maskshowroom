@@ -46,8 +46,6 @@ test('turns the mask with the mouse by half a turn per the height of the screen'
 })
 
 test('zooms with the wheel, does not stop between the plans and shows the floor', async ({ page }) => {
-  // Три плавных наезда с программной отрисовкой: рядом с другими прогонами тридцати секунд не хватает
-  test.setTimeout(60_000)
   const red = await openRed(page, DESKTOP)
   const close = await settledArea(page, red.color)
   await page.mouse.move(720, 700)

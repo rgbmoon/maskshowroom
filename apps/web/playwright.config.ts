@@ -9,6 +9,9 @@ export default defineConfig({
   testDir: './e2e',
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
+  // WebGL в контейнере рисует процессор: первый кадр сцены с фигурой занимает до 8 секунд
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: { baseURL: BASE_URL, trace: 'retain-on-failure' },
   projects: [
     {

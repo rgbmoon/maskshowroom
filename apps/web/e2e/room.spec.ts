@@ -165,7 +165,6 @@ test('keeps the relief of a white mask', async ({ page }) => {
 })
 
 test('keeps the color of a bright mask under the light of the room and clips no channel', async ({ page }) => {
-  test.setTimeout(60_000)
   const toByte = (value: number) => Math.round(255 * (1.055 * value ** (1 / 2.4) - 0.055))
   const masks = Object.entries({
     Orange: [0.9, 0.25, 0.05],
