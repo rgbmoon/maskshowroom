@@ -1,0 +1,32 @@
+/* Приходит вместе с чанком админ-панели. Tailwind смотрит только её файлы: страницам сайта не достаётся ни классов, ни сброса */
+@import 'tailwindcss' source(none);
+@source './';
+@source '../../components/admin';
+
+:root {
+  --admin-header: 3.5rem;
+  --admin-preview: 38dvh;
+  --admin-form: 25rem;
+}
+
+#app {
+  padding: 0;
+}
+
+/* Канвас виден только рядом с формой шоурума. Он остаётся тем же элементом: меняются место и размер хоста */
+#stage {
+  display: none;
+}
+
+body:has([data-stage-slot]) #stage {
+  display: block;
+  inset: var(--admin-header) 0 auto;
+  height: var(--admin-preview);
+}
+
+@media (width >= 48rem) {
+  body:has([data-stage-slot]) #stage {
+    inset: var(--admin-header) var(--admin-form) 0 0;
+    height: auto;
+  }
+}

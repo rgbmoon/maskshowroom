@@ -16,3 +16,7 @@ export type StageStatus = (typeof STAGE_STATUS)[keyof typeof STAGE_STATUS]
 /** Откуда берутся данные маски со ссылкой на модель. */
 export type MaskSource = Pick<ShowroomsApi, 'get'>
 export type MaskShowroom = Awaited<ReturnType<MaskSource['get']>>
+
+/** Чего сцене хватает, чтобы показать маску. У модели из админ-панели публичной записи ещё может не быть. */
+export type MaskContent = Pick<MaskShowroom, 'model' | 'fit' | 'roomColor'>
+export type MaskFit = MaskShowroom['fit']

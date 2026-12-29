@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiRequestError } from '#src/api/api-request-error'
 import { HttpClient } from '#src/api/http-client'
 import type { Fetch } from '#src/api/types'
-import { NOT_FOUND_FIXTURE } from '@maskshowroom/contracts/fixtures/errors'
+import { NOT_FOUND_FIXTURE, VALIDATION_FAILED_FIXTURE } from '@maskshowroom/contracts/fixtures/errors'
 import { SHOWROOM_LIST_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 import { showroomListSchema } from '@maskshowroom/contracts/showrooms'
 
@@ -99,5 +99,31 @@ describe('HttpClient', () => {
     )
 
     expect(error).toBe(controller.signal.reason)
+  })
+
+  it('sends the body as JSON and reads the refused fields', async () => {
+    const calls: [string, RequestInit][] = []
+    const client = new HttpClient(async (url, init) => {
+      calls.push([url, init])
+      return new Response(JSON.stringify(VALIDATION_FAILED_FIXTURE), { status: 400 })
+    })
+    const { signal } = new AbortController()
+
+    const error = await failureOf(client.request('POST', '/api/x', showroomListSchema, { signal, body: { title: '' } }))
+
+    expect(calls[0][1]).toMatchObject({
+      method: 'POST',
+      body: '{"title":""}',
+      headers: { 'Content-Type': 'application/json' },
+    })
+    expect(error).toMatchObject({ code: 'validation_failed', fields: VALIDATION_FAILED_FIXTURE.fields })
+  })
+
+  it('accepts an answer without a body only for a command', async () => {
+    const client = new HttpClient(async () => new Response(null, { status: 204 }))
+    const { signal } = new AbortController()
+
+    await expect(client.command('DELETE', '/api/x', { signal })).resolves.toBeUndefined()
+    await expect(client.get('/api/x', showroomListSchema, signal)).rejects.toMatchObject({ status: 204, code: null })
   })
 })
