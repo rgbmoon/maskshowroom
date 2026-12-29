@@ -6,8 +6,10 @@ import { MaskController } from '#src/controllers/mask'
 import { RoomController } from '#src/controllers/room'
 import { SnapshotController } from '#src/controllers/snapshot'
 import { GlbLoader } from '#src/engine/glb-loader'
+import { Rehearsal } from '#src/engine/rehearsal'
 import { StageGestures } from '#src/engine/stage-gestures'
 import { StageHost } from '#src/engine/stage-host'
+import { StageQuality } from '#src/engine/stage-quality'
 import { Ticker } from '#src/engine/ticker'
 import { TOKENS } from '#src/tokens'
 import { FigureView } from '#src/views/figure'
@@ -32,5 +34,12 @@ export const stageModule = new ContainerModule(({ bind }) => {
   bind(TOKENS.cameraController).to(CameraController)
   bind(TOKENS.snapshotController).to(SnapshotController)
   bind(TOKENS.stageScene).to(ShowroomScene)
+  bind(TOKENS.stageQuality).to(StageQuality)
   bind(TOKENS.stageHost).to(StageHost)
+
+  // Проверка качества руками. В сборке для сайта условие ложно, и вместе с ним исчезает сам класс
+  if (import.meta.env.DEV) {
+    const query = new URLSearchParams(window.location.search)
+    if (query.has('level') || query.has('phone')) bind(TOKENS.qualityRehearsal).toConstantValue(new Rehearsal(query))
+  }
 })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { FRAME_DELTA_MAX } from '#src/engine/constants'
 import { Ticker } from '#src/engine/ticker'
+import type { FrameInfo } from '#src/engine/types'
 
 /** Окно, кадры которого крутит тест. */
 const createWindow = () => {
@@ -159,6 +160,51 @@ describe('Ticker', () => {
     window.frame(1016)
 
     expect(deltas).toEqual([0.016])
+  })
+
+  it('tells the renderer what kind of a frame it is', () => {
+    const { window, ticker, render } = createTicker()
+    const last = () => render.mock.lastCall![0] as FrameInfo
+    ticker.renew()
+    window.frame(1000)
+    expect(last()).toMatchObject({ isConsecutive: false, isMoving: false, hasNext: false, isRenewed: true })
+
+    const stopIdle = ticker.add(() => {}, { fps: 30 })
+    window.frame(1100)
+    expect(last()).toMatchObject({ isConsecutive: false, hasNext: true, isRenewed: false })
+    window.frame(1133)
+    expect(last()).toMatchObject({ isConsecutive: true, fps: 30, isMoving: false })
+
+    // Движение началось посреди промежутка: он всё ещё мог длиться столько, сколько в покое
+    const stopMoving = ticker.add(() => {})
+    window.frame(1166)
+    expect(last()).toMatchObject({ fps: 30, isMoving: true })
+    window.frame(1183)
+    expect(last()).toMatchObject({ fps: Infinity, isMoving: true })
+
+    stopIdle()
+    stopMoving()
+    window.frame(1200)
+    expect(last()).toMatchObject({ isConsecutive: true, hasNext: false })
+  })
+
+  it('obeys the common cap, except for a requested frame, and lifts it on the way', () => {
+    const { window, ticker, render } = createTicker()
+    let cap = 30
+    ticker.setLimits({ fps: () => cap, isIdleAllowed: false })
+    expect(ticker.isIdleAllowed).toBe(false)
+    ticker.add(() => {})
+
+    for (let i = 0; i <= 60; i++) window.frame(1000 + (i * 1000) / 60)
+    expect(render).toHaveBeenCalledTimes(31)
+
+    ticker.invalidate()
+    window.frame(2016)
+    expect(render).toHaveBeenCalledTimes(32)
+
+    cap = Infinity
+    for (let i = 1; i <= 60; i++) window.frame(2016 + (i * 1000) / 60)
+    expect(render).toHaveBeenCalledTimes(92)
   })
 
   it('stands still on a hidden page and catches up when it is shown', () => {

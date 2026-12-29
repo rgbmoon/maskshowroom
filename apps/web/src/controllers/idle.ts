@@ -18,10 +18,12 @@ export class Idle {
   private amplitude = 0
   /** Время самих движений: пока они стоят, оно не идёт, и продолжаются они с того же места. */
   private time = 0
+  /** На слабом телефоне покой выключен: кадры нужнее жестам. */
+  private isAllowed = true
 
   /** Спит: само по себе ничего не сдвинется. */
   get isAsleep(): boolean {
-    return this.quiet >= IDLE.sleep && this.amplitude === 0
+    return this.amplitude === 0 && (this.quiet >= IDLE.sleep || !this.isAllowed)
   }
 
   /** Посетитель что-то сделал. */
@@ -40,9 +42,10 @@ export class Idle {
     this.time = 0
   }
 
-  step(delta: number, isHeld: boolean): void {
+  step(delta: number, isHeld: boolean, isAllowed: boolean): void {
+    this.isAllowed = isAllowed
     this.quiet += delta
-    const isGrowing = !isHeld && this.quiet > IDLE.pause && this.quiet < IDLE.sleep
+    const isGrowing = isAllowed && !isHeld && this.quiet > IDLE.pause && this.quiet < IDLE.sleep
     const fade = this.quiet < IDLE_FADE_WINDOW ? IDLE.fade : IDLE.ramp
     this.amplitude = clamp(this.amplitude + (isGrowing ? delta / IDLE.ramp : -delta / fade), 0, 1)
     if (this.amplitude > 0) this.time += delta

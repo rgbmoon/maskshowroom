@@ -40,6 +40,11 @@ export class StageGestures {
     this.window = window
   }
 
+  /** Сцену держат пальцем или кнопкой мыши. */
+  get isHeld(): boolean {
+    return this.pointers.size > 0
+  }
+
   start(handlers: GestureHandlers): void {
     this.stop()
     this.handlers = handlers

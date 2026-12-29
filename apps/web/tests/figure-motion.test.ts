@@ -163,6 +163,42 @@ describe('the figure left alone', () => {
   })
 })
 
+describe('the figure on a slow phone', () => {
+  it('stands in the idle without a frame but still answers a finger', async () => {
+    const { ticker, down, move, up, run, offsets } = await setup()
+    run(8)
+    expect(offsets().breath).not.toBe(0)
+
+    ticker.setLimits({ fps: () => 30, isIdleAllowed: false })
+    // Начатый вдох не обрывается, а гаснет
+    run(2.1)
+    expect(offsets().breath).toBeCloseTo(0, 9)
+    expect(run(10)).toBe(0)
+
+    down(300, 450)
+    move(400, 450)
+    run(0.1)
+    expect(offsets().chest).toBeLessThan(-0.1)
+    up()
+    run(3)
+    expect(run(10)).toBe(0)
+  })
+
+  it('goes on breathing when the phone gets better', async () => {
+    const { ticker, down, up, run, offsets } = await setup()
+    ticker.setLimits({ fps: () => 30, isIdleAllowed: false })
+    run(10)
+
+    down(300, 450)
+    run(0.1)
+    ticker.setLimits({ fps: () => Infinity, isIdleAllowed: true })
+    up()
+    run(6)
+
+    expect(offsets().breath).not.toBe(0)
+  })
+})
+
 describe('the figure and the page', () => {
   it('follows the cursor over the page and lets it go', async () => {
     const { hover, leave, run, offsets } = await setup()

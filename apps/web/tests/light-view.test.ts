@@ -88,3 +88,16 @@ it('lights a snapshot from its own side and then puts the lamp back', () => {
   expect(() => view.whileLit(lamp, fail)).toThrow('no picture')
   expect(look()).toEqual(before)
 })
+
+it('makes the shadow map smaller with the same softness on the screen, but not for a snapshot', () => {
+  const { view, key } = createLight({ isTouchDevice: true })
+  const shadow = () => ({ size: key.shadow.mapSize.x, softness: key.shadow.radius / key.shadow.mapSize.x })
+  const full = shadow()
+
+  view.setShadowShare(0.5)
+
+  expect(shadow()).toEqual({ size: 1024, softness: full.softness })
+  const lamp = { faceHeight: 1.5, position: [-1, -0.5, 4], target: [0, 0.1, -0.3], frameHeight: 0.56 } as const
+  expect(view.whileLit(lamp, shadow)).toEqual(full)
+  expect(shadow().size).toBe(1024)
+})

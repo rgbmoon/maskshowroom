@@ -3,7 +3,7 @@ import { inject, injectable } from 'inversify'
 import { TOKENS } from '#src/tokens'
 
 import { FRAME_DELTA_MAX, FRAME_EARLY, FRAME_GAP_MAX } from './constants'
-import type { FrameOptions, FrameUpdate, TickerWindow } from './types'
+import type { FrameInfo, FrameLimits, FrameOptions, FrameUpdate, TickerWindow } from './types'
 
 /**
  * Кадры сцены: идут, пока есть анимация или запрошена перерисовка, и не чаще, чем нужно самой требовательной анимации.
@@ -13,18 +13,22 @@ import type { FrameOptions, FrameUpdate, TickerWindow } from './types'
 export class Ticker {
   private readonly window: TickerWindow
   private readonly updates = new Map<FrameUpdate, FrameOptions>()
-  private render: (() => void) | null = null
+  private render: ((frame: FrameInfo) => void) | null = null
+  private limits: FrameLimits = { fps: () => Infinity, isIdleAllowed: true }
   private frame: number | null = null
   private lastTime: number | null = null
   private wasAnimating = false
+  /** Частота, которую просили после прошлого кадра. */
+  private lastFps = Infinity
   private dirty = false
+  private isRenewed = false
 
   constructor(@inject(TOKENS.window) window: TickerWindow) {
     this.window = window
   }
 
   /** Начинает выдавать кадры: `render` вызывается после всех шагов анимации. */
-  start(render: () => void): void {
+  start(render: (frame: FrameInfo) => void): void {
     this.stop()
     this.render = render
     this.window.document.addEventListener('visibilitychange', this.onVisibilityChange)
@@ -41,6 +45,21 @@ export class Ticker {
   invalidate(): void {
     this.dirty = true
     this.schedule()
+  }
+
+  /** То же, что `invalidate`, но на сцене новое содержимое, и кадр будет дороже обычного. */
+  renew(): void {
+    this.isRenewed = true
+    this.invalidate()
+  }
+
+  setLimits(limits: FrameLimits): void {
+    this.limits = limits
+  }
+
+  /** Можно ли двигать сцену, когда посетитель ничего не делает. */
+  get isIdleAllowed(): boolean {
+    return this.limits.isIdleAllowed
   }
 
   /**
@@ -74,6 +93,10 @@ export class Ticker {
       return
     }
     const gap = this.gapAt(time)
+    const isConsecutive = this.wasAnimating
+    // Частота могла смениться посреди промежутка: в нём была и та и другая
+    const fps = Math.min(this.lastFps, this.fps)
+    const { isMoving } = this
 
     try {
       this.step(gap, false)
@@ -84,10 +107,14 @@ export class Ticker {
     }
 
     this.dirty = false
-    this.render?.()
+    const { isRenewed } = this
+    this.isRenewed = false
+    const hasNext = this.updates.size > 0
+    this.render?.({ isConsecutive, fps, isMoving, hasNext, isRenewed })
 
     this.lastTime = time
-    this.wasAnimating = this.updates.size > 0
+    this.lastFps = this.fps
+    this.wasAnimating = hasNext
     if (this.wasAnimating) this.schedule()
   }
 
@@ -103,9 +130,15 @@ export class Ticker {
     return time - this.lastTime >= 1000 / this.fps - FRAME_EARLY
   }
 
-  /** Сколько кадров в секунду нужно всем анимациям вместе. */
+  /** Сколько кадров в секунду нужно всем анимациям вместе, но не выше потолка. Без анимаций ждать нечего. */
   private get fps(): number {
-    return Math.max(...[...this.updates.values()].map(({ fps = Infinity }) => fps))
+    if (this.updates.size === 0) return Infinity
+    const wanted = Math.max(...[...this.updates.values()].map(({ fps = Infinity }) => fps))
+    return Math.min(wanted, this.limits.fps())
+  }
+
+  private get isMoving(): boolean {
+    return [...this.updates.values()].some(({ fps }) => fps === undefined)
   }
 
   /**

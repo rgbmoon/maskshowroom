@@ -31,7 +31,7 @@ export class FigureController extends LiveController {
   private readonly loader: ModelLoader
   private readonly view: FigureView
   private readonly room: RoomView
-  private readonly ticker: Pick<Ticker, 'add' | 'invalidate'>
+  private readonly ticker: Pick<Ticker, 'add' | 'invalidate' | 'renew' | 'isIdleAllowed'>
   private readonly url: string
   private readonly target: Pick<ViewStore, 'turn' | 'tilt' | 'zoom'>
   private readonly gestures: Pick<StageGestures, 'watchPointer'>
@@ -57,7 +57,7 @@ export class FigureController extends LiveController {
     @inject(TOKENS.glbLoader) loader: ModelLoader,
     @inject(TOKENS.figureView) view: FigureView,
     @inject(TOKENS.roomView) room: RoomView,
-    @inject(TOKENS.ticker) ticker: Pick<Ticker, 'add' | 'invalidate'>,
+    @inject(TOKENS.ticker) ticker: Pick<Ticker, 'add' | 'invalidate' | 'renew' | 'isIdleAllowed'>,
     @inject(TOKENS.isTouchDevice) isTouchDevice: boolean,
     @inject(TOKENS.viewStore) target: Pick<ViewStore, 'turn' | 'tilt' | 'zoom'>,
     @inject(TOKENS.stageGestures) gestures: Pick<StageGestures, 'watchPointer'>,
@@ -167,7 +167,8 @@ export class FigureController extends LiveController {
       this.motion.nod()
       this.touch()
     } else this.enliven()
-    this.ticker.invalidate()
+    if (this.store.shown) this.ticker.renew()
+    else this.ticker.invalidate()
   }
 
   private readonly onReducedMotionChange = (): void => {
@@ -209,7 +210,7 @@ export class FigureController extends LiveController {
   }
 
   private readonly update = (delta: number): void => {
-    this.motion.step(delta, this.camera.view, this.pointer)
+    this.motion.step(delta, this.camera.view, this.pointer, this.ticker.isIdleAllowed)
     this.view.setOffsets(this.motion.offsets)
     this.requestFrames()
   }

@@ -274,6 +274,7 @@ describe('StageGestures', () => {
     // Палец листает страницу мимо сцены
     move(300, 100)
     expect(onPointer).not.toHaveBeenCalled()
+    expect(gestures.isHeld).toBe(false)
 
     down(100, 100, 1)
     expect(onPointer).toHaveBeenLastCalledWith(touch(100))
@@ -283,7 +284,9 @@ describe('StageGestures', () => {
     expect(onPointer).toHaveBeenLastCalledWith({ point: null, isTouch: true, isHeld: true })
     up(1)
     expect(onPointer).toHaveBeenLastCalledWith(touch(300))
+    expect(gestures.isHeld).toBe(true)
     up(2)
+    expect(gestures.isHeld).toBe(false)
     expect(onPointer).toHaveBeenLastCalledWith({ point: null, isTouch: false, isHeld: false })
   })
 

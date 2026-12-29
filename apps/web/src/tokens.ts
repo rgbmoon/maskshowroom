@@ -22,6 +22,8 @@ export const TOKENS = {
   stageElement: Symbol('stageElement'),
   stageHost: Symbol('stageHost'),
   stageScene: Symbol('stageScene'),
+  stageQuality: Symbol('stageQuality'),
+  qualityRehearsal: Symbol('qualityRehearsal'),
   ticker: Symbol('ticker'),
   glbLoader: Symbol('glbLoader'),
   maskView: Symbol('maskView'),

@@ -33,8 +33,12 @@ const setup = ({ isTouchDevice = false } = {}) => {
   const [view, room] = [new FigureView(), new RoomView()]
   const setSoles = vi.spyOn(room, 'setSoles')
   const updates = new Set<(delta: number) => void>()
+  const invalidate = vi.fn()
   const ticker = {
-    invalidate: vi.fn(),
+    invalidate,
+    // Обещание то же, что у `invalidate`: будет кадр
+    renew: vi.fn(() => invalidate()),
+    isIdleAllowed: true,
     add: (update: (delta: number) => void) => {
       updates.add(update)
       return () => updates.delete(update)
@@ -81,6 +85,17 @@ const createCounted = () => {
 }
 
 describe('FigureController', () => {
+  it('warns that the frame with a new mask is not like the others', () => {
+    const { ticker, show } = setup()
+    expect(ticker.renew).not.toHaveBeenCalled()
+
+    show('#c08a70')
+    expect(ticker.renew).toHaveBeenCalledOnce()
+
+    show(null)
+    expect(ticker.renew).toHaveBeenCalledOnce()
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })

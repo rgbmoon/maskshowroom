@@ -114,6 +114,22 @@ describe('GlbLoader', () => {
     expect(error).toMatchObject({ status: null })
   })
 
+  it('knows that it is busy until the last model is ready or refused', async () => {
+    const answers: ((response: Response) => void)[] = []
+    const loader = new GlbLoader(() => new Promise((resolve) => answers.push(resolve)))
+    const { signal } = new AbortController()
+    const [good, bad] = [loader.load({ url: URL }, { signal }), failureOf(loader.load({ url: URL }, { signal }))]
+    expect(loader.isLoading).toBe(true)
+
+    answers[1](new Response(null, { status: 500 }))
+    await bad
+    expect(loader.isLoading).toBe(true)
+
+    answers[0](new Response(createGlb()))
+    await good
+    expect(loader.isLoading).toBe(false)
+  })
+
   it('stops the download on abort', async () => {
     const controller = new AbortController()
     const loading = load(

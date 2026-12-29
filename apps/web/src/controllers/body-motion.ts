@@ -82,11 +82,12 @@ export class BodyMotion {
     this.wave.dip(NOD.drop)
   }
 
-  step(delta: number, view: StageView, pointer: StagePointer): void {
+  /** Без `isIdleAllowed` фигура только отвечает на действия, а в покое стоит. */
+  step(delta: number, view: StageView, pointer: StagePointer, isIdleAllowed = true): void {
     this.zoom = view.zoom
     this.wave.step(view.turn, delta)
     this.gaze.step(delta, view, pointer)
-    this.idle.step(delta, pointer.isHeld)
+    this.idle.step(delta, pointer.isHeld, isIdleAllowed)
     this.nodding = spring(this.nodding, 0, NOD.stiffness, delta)
   }
 }

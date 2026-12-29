@@ -3,19 +3,23 @@ import { CustomToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from '
 
 import { TOKENS } from '#src/tokens'
 
-import { PIXEL_RATIO_MAX } from './constants'
 import { ReflectionBaker } from './reflection-baker'
 import { Snapshotter } from './snapshotter'
+import type { StageQuality } from './stage-quality'
 import type { Ticker } from './ticker'
-import type { StageScene } from './types'
+import type { AdjustableCanvas, FrameInfo, StageScene } from './types'
 import { installToneMapping } from './utils'
 
-/** Канвас на странице: создаёт его, держит по размеру хоста и рисует на нём сцену по кадрам тикера. */
+/**
+ * Канвас на странице: создаёт его, держит по размеру хоста и рисует на нём сцену по кадрам тикера, с тем качеством, которое
+ * устройство успевает.
+ */
 @injectable()
 export class StageHost {
   private readonly element: HTMLElement
   private readonly ticker: Ticker
   private readonly stage: StageScene
+  private readonly quality: StageQuality
   private readonly observer = new ResizeObserver(() => this.resize())
   private renderer: WebGLRenderer | null = null
   private reflections: ReflectionBaker | null = null
@@ -24,11 +28,13 @@ export class StageHost {
   constructor(
     @inject(TOKENS.stageElement) element: HTMLElement,
     @inject(TOKENS.ticker) ticker: Ticker,
-    @inject(TOKENS.stageScene) stage: StageScene
+    @inject(TOKENS.stageScene) stage: StageScene,
+    @inject(TOKENS.stageQuality) quality: StageQuality
   ) {
     this.element = element
     this.ticker = ticker
     this.stage = stage
+    this.quality = quality
   }
 
   /** Ставит канвас и запускает сцену. `false` — в браузере нет WebGL 2, на странице ничего не появилось. */
@@ -50,7 +56,11 @@ export class StageHost {
     canvas.addEventListener('webglcontextrestored', this.onContextRestored)
     this.element.append(canvas)
 
-    this.stage.mount(this.reflections, new Snapshotter(this.renderer))
+    const snapshotter = new Snapshotter(this.renderer)
+    this.stage.mount(this.reflections, {
+      shoot: (...shot) => this.quality.whileShooting(() => snapshotter.shoot(...shot)),
+    })
+    this.quality.start(this.createCanvas(this.renderer))
     this.ticker.start(this.render)
     this.observer.observe(this.element)
     this.watchDensity()
@@ -61,6 +71,7 @@ export class StageHost {
     this.observer.disconnect()
     this.density?.removeEventListener('change', this.onDensityChange)
     this.ticker.stop()
+    this.quality.stop()
     this.stage.destroy()
     this.reflections?.dispose()
     this.reflections = null
@@ -77,12 +88,11 @@ export class StageHost {
     const { clientWidth, clientHeight } = this.element
     if (!this.renderer || clientWidth === 0 || clientHeight === 0) return
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_MAX))
     // Размер на странице задаёт CSS
     this.renderer.setSize(clientWidth, clientHeight, false)
     this.stage.resize(clientWidth, clientHeight)
     // Новый размер стирает канвас: ждать кадра тикера — значит мигнуть
-    this.render()
+    this.quality.resize(window.devicePixelRatio)
   }
 
   /** Ждёт смены плотности: на другом мониторе она другая, а размер в CSS-пикселях может остаться прежним. */
@@ -96,13 +106,35 @@ export class StageHost {
     this.resize()
   }
 
-  private readonly render = (): void => {
-    this.renderer?.render(this.stage.scene, this.stage.camera)
+  private readonly render = (frame: FrameInfo): void => this.quality.render(frame)
+
+  private createCanvas(renderer: WebGLRenderer): AdjustableCanvas {
+    const { shadowMap, info } = renderer
+    const context = renderer.getContext()
+    const pixel = new Uint8Array(4)
+    return {
+      setPixelRatio: (pixelRatio) => {
+        // Даже прежняя плотность стирает канвас
+        if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio)
+      },
+      draw: (hasFreshShadow) => {
+        // Снимок рисует мимо этого метода, и тень для него всегда своя
+        shadowMap.autoUpdate = hasFreshShadow
+        renderer.render(this.stage.scene, this.stage.camera)
+        shadowMap.autoUpdate = true
+      },
+      // Прочитать точку можно, только когда кадр дорисован
+      finish: () => context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel),
+      get triangles() {
+        return info.render.triangles
+      },
+    }
   }
 
   /** Буферы и текстуры three.js загружает снова сам. */
   private readonly onContextRestored = (): void => {
     this.stage.restore()
+    this.quality.refresh()
     this.ticker.invalidate()
   }
 }

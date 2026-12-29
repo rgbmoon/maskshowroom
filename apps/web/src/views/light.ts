@@ -12,7 +12,7 @@ import {
   SpotLight,
 } from 'three'
 
-import type { SnapshotLight } from '#src/engine/types'
+import type { ShadowLamp, SnapshotLight } from '#src/engine/types'
 import { disposeObject } from '#src/engine/utils'
 import { TOKENS } from '#src/tokens'
 
@@ -32,7 +32,7 @@ import type { LightFrame, Triple } from './types'
 
 /** Свет комнаты. Ноль `root` — точка лица: свет держится маски, на какой бы высоте она ни была. */
 @injectable()
-export class LightView {
+export class LightView implements ShadowLamp {
   readonly root = new Group()
   /** Что отражается в лаке: комната и светлые полосы. На экран не попадает, с неё снимают карту отражений. */
   readonly surroundings = new Scene()
@@ -41,15 +41,17 @@ export class LightView {
   private readonly fill = new DirectionalLight('#ffffff', FILL_LIGHT.intensity)
   private readonly ambient = new HemisphereLight('#ffffff', '#ffffff', AMBIENT_INTENSITY)
   private readonly backdrop = new Color()
+  private readonly shadowSize: number
+  private shadowShare = 1
   private frame: LightFrame | null = null
 
   constructor(@inject(TOKENS.isTouchDevice) isTouchDevice: boolean) {
+    this.shadowSize = isTouchDevice ? SHADOW_MAP_SIZE_TOUCH : SHADOW_MAP_SIZE
     const { shadow } = this.key
     this.key.castShadow = true
-    shadow.mapSize.setScalar(isTouchDevice ? SHADOW_MAP_SIZE_TOUCH : SHADOW_MAP_SIZE)
+    this.sizeShadow(1)
     shadow.camera.near = SHADOW.near
     shadow.camera.far = SHADOW.far
-    shadow.radius = SHADOW.radius
     shadow.bias = SHADOW.bias
     shadow.normalBias = SHADOW.normalBias
     // Вместе с обычными мешами тень бросают и те, которых не видно
@@ -80,17 +82,25 @@ export class LightView {
     this.open(MathUtils.lerp(KEY_LIGHT.angle.close, KEY_LIGHT.angle.full, fullShare), height)
   }
 
-  /** Ставит свет для снимка, пока идёт `draw`, и возвращает как было. */
+  /** Меняет размер карты тени: доля от полного. Мягкость края на экране остаётся прежней. */
+  setShadowShare(share: number): void {
+    this.shadowShare = share
+    this.sizeShadow(share)
+  }
+
+  /** Ставит свет для снимка, пока идёт `draw`, и возвращает как было. Тень на снимке полная. */
   whileLit<T>({ faceHeight, position, target, frameHeight }: SnapshotLight, draw: () => T): T {
     const { frame } = this
     const height = this.root.position.y
     this.root.position.y = faceHeight
     this.aim(position, target)
     this.open(KEY_LIGHT.angle.close, frameHeight)
+    this.sizeShadow(1)
     try {
       return draw()
     } finally {
       this.root.position.y = height
+      this.sizeShadow(this.shadowShare)
       if (frame) this.setFrame(frame)
     }
   }
@@ -106,6 +116,13 @@ export class LightView {
   private aim([x, y, z]: Triple, target: Triple): void {
     this.key.position.set(x, Math.max(KEY_LIGHT_FLOOR_MIN - this.root.position.y, y), z)
     this.key.target.position.fromArray(target)
+  }
+
+  /** Радиус размытия считается в точках карты, поэтому уменьшается вместе с ней. */
+  private sizeShadow(share: number): void {
+    const { shadow } = this.key
+    shadow.mapSize.setScalar(this.shadowSize * share)
+    shadow.radius = SHADOW.radius * share
   }
 
   private open(angle: number, frameHeight: number): void {

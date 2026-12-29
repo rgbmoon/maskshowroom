@@ -15,19 +15,28 @@ import { disposeTextures } from './utils'
 @injectable()
 export class GlbLoader implements ModelLoader {
   private readonly fetch: Fetch
+  private loads = 0
 
   constructor(@inject(TOKENS.fetch) fetch: Fetch) {
     this.fetch = fetch
   }
 
+  /** Какая-то модель сейчас грузится: разбор занимает страницу, и кадры идут медленнее. */
+  get isLoading(): boolean {
+    return this.loads > 0
+  }
+
   async load(file: ModelFile, options: ModelLoadOptions): Promise<Object3D> {
     const { signal } = options
+    this.loads += 1
     try {
       return await this.parse(await this.download(file, options), signal)
     } catch (error) {
       if (signal.aborted) throw signal.reason
       if (error instanceof ModelLoadError) throw error
       throw new ModelLoadError('Cannot load the model', { cause: error })
+    } finally {
+      this.loads -= 1
     }
   }
 
