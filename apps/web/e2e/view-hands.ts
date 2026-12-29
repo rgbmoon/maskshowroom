@@ -4,7 +4,7 @@ import type { Rgb } from '../tests/fixtures/images'
 
 import { drawCalls, waitFrames } from './gl-probe'
 import { findColor } from './screen'
-import type { MaskArea } from './screen'
+import type { MaskArea, Picture } from './screen'
 
 export type Finger = { id: number; x: number; y: number }
 
@@ -24,6 +24,24 @@ export const settledArea = async (page: Page, color: Rgb): Promise<MaskArea> => 
   const area = await findColor(page, color)
   if (!area) throw new Error('The mask is not on the screen')
   return area
+}
+
+/** Где два снимка различаются: доля точек и полоса по высоте. Каналы отличаются больше чем на `tolerance`. */
+export const changedArea = (
+  before: Picture,
+  after: Picture,
+  tolerance = 4
+): Pick<MaskArea, 'top' | 'bottom' | 'share'> => {
+  const { width, height } = before
+  const rows: number[] = []
+  let changed = 0
+  for (let i = 0; i < before.data.length; i += 4) {
+    if (![0, 1, 2].some((channel) => Math.abs(before.data[i + channel] - after.data[i + channel]) > tolerance)) continue
+    changed += 1
+    const row = Math.floor(i / 4 / width)
+    if (rows.at(-1) !== row) rows.push(row)
+  }
+  return { top: (rows[0] ?? 0) / height, bottom: ((rows.at(-1) ?? -1) + 1) / height, share: changed / (width * height) }
 }
 
 /** Ведёт мышь с зажатой левой кнопкой и держит её на месте, чтобы не было броска. */

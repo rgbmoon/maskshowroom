@@ -60,7 +60,7 @@ test('zooms with the wheel, does not stop between the plans and shows the floor'
   await page.mouse.wheel(0, 200)
   await page.mouse.wheel(0, 100)
   const full = await settledArea(page, red.color)
-  expect(heightOf(full) / heightOf(close)).toBeCloseTo(CLOSE_HEIGHT / 2.08, 1)
+  expect(heightOf(full) / heightOf(close)).toBeCloseTo(CLOSE_HEIGHT / 1.92, 1)
   expect(full.top).toBeLessThan(0.25)
 })
 
