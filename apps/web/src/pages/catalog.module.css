@@ -1,0 +1,308 @@
+/*
+ * Сетка без зазоров. Фон сетки того же цвета, что ссылка внизу: она стоит в последней колонке, а выглядит растянутой на
+ * остаток ряда. Колонок не больше, чем масок и ещё одна ячейка: --cells считает страница
+ */
+.grid {
+  --columns: 4;
+  display: grid;
+  grid-template-columns: repeat(min(var(--columns), var(--cells)), minmax(0, 1fr));
+  min-height: 100dvh;
+  background: var(--ink2);
+  pointer-events: auto;
+}
+
+.grid[data-size='some'] {
+  --columns: 5;
+}
+
+.grid[data-size='many'] {
+  --columns: 6;
+}
+
+@media (width >= 1700px) {
+  .grid[data-size='many'] {
+    --columns: 7;
+  }
+}
+
+.masks {
+  display: contents;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: calc(22px + var(--safe-top)) 24px 24px calc(24px + var(--safe-left));
+  background: var(--ink);
+}
+
+.sign {
+  width: 74px;
+  height: 14px;
+}
+
+.name {
+  font: 800 clamp(44px, 5.1vw, 84px) / 0.84 var(--font-display);
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+.name span,
+.lead span {
+  display: block;
+}
+
+.lead {
+  max-width: 22ch;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.foot {
+  display: flex;
+  grid-column: -2 / -1;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 12px calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) 12px;
+}
+
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.foot a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Загрузка, пусто, ошибка: слева плашка, справа стена с прорезями */
+.bare {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(300px, 25%) 1fr;
+  min-height: 100dvh;
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+.bare .foot {
+  grid-area: 2 / 1;
+}
+
+.wall {
+  display: grid;
+  grid-area: 1 / 2 / 3 / 3;
+  place-items: center;
+  padding-bottom: 14%;
+  background: color-mix(in oklch, var(--surroundings) 70%, var(--ink));
+  color: var(--lit);
+}
+
+.wallEyes {
+  width: 62%;
+  aspect-ratio: 3.35;
+}
+
+.state {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.stateTitle {
+  font: 750 34px/0.95 var(--font-display);
+}
+
+.state button {
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 0 22px;
+  background: var(--pale);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.state button:hover {
+  background: #fff;
+}
+
+.state button:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -7px;
+}
+
+@media (width >= 1200px) {
+  .name {
+    font-size: clamp(44px, 4.6vw, 84px);
+  }
+}
+
+@media (width >= 600px) and (width < 1200px) {
+  .name {
+    font-size: 6.6vw;
+  }
+}
+
+@media (width >= 1000px) and (width < 1200px) {
+  .name {
+    font-size: 5vw;
+  }
+}
+
+/* Планшет */
+@media (width < 1280px), (pointer: coarse) and (width <= 1400px) {
+  .grid[data-size] {
+    --columns: 4;
+  }
+
+  @media (orientation: portrait) {
+    .grid[data-size] {
+      --columns: 3;
+    }
+  }
+}
+
+/* Единственная маска: знак слева, плитка справа */
+@media (width >= 600px) {
+  .grid[data-size='one'] {
+    grid-template-rows: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(640px, 62vw));
+    background: var(--ink);
+  }
+
+  .grid[data-size='one'] .masks {
+    display: grid;
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  .grid[data-size='one'] .foot {
+    grid-area: 2 / 1;
+    justify-content: flex-start;
+    padding-left: calc(12px + var(--safe-left));
+  }
+}
+
+/* Телефон */
+@media (width < 600px) and (orientation: portrait), (width < 600px) and (height > 500px) {
+  .grid[data-size] {
+    --columns: 2;
+  }
+
+  .grid[data-size='one'] {
+    --columns: 1;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .intro {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: auto 1fr;
+    gap: 14px 16px;
+    align-items: end;
+    padding: calc(16px + var(--safe-top)) 16px 18px;
+  }
+
+  .sign {
+    width: 62px;
+    height: 12px;
+    margin-bottom: 4px;
+  }
+
+  .name {
+    grid-column: 1 / -1;
+    order: 2;
+    /* Название во всю ширину: строка занимает 6,55 своего кегля */
+    font-size: calc((100vw - 32px) / 6.6);
+    line-height: 0.8;
+  }
+
+  .name span,
+  .lead span {
+    display: inline;
+  }
+
+  .lead {
+    max-width: none;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .state {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .bare {
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+  }
+
+  .bare .wall {
+    grid-area: 2 / 1 / 4 / 2;
+  }
+
+  .bare .foot {
+    grid-area: 3 / 1;
+    justify-self: end;
+    margin: 0 12px calc(8px + var(--safe-bottom)) 0;
+    padding: 0;
+    background: var(--ink);
+  }
+}
+
+/* Телефон боком */
+@media (height <= 500px) and (orientation: landscape) {
+  .grid[data-size] {
+    --columns: 5;
+  }
+
+  .grid[data-size='few'] {
+    --columns: 4;
+  }
+
+  .intro {
+    padding-bottom: 16px;
+  }
+
+  .name {
+    font-size: 5.2vw;
+  }
+
+  .lead {
+    font-size: 15px;
+  }
+
+  .bare {
+    grid-template-columns: minmax(0, 46%) 1fr;
+  }
+
+  .bare .intro {
+    gap: 12px;
+  }
+
+  .bare .name {
+    font-size: 6vw;
+  }
+
+  .bare .name span {
+    display: inline;
+  }
+
+  .state {
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .stateTitle {
+    font-size: 28px;
+  }
+}

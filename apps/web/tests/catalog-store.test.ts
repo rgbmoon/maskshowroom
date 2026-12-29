@@ -67,6 +67,27 @@ describe('CatalogStore', () => {
     expect(store.items).toEqual(SHOWROOM_LIST_FIXTURE.items)
   })
 
+  it('opens the list once and asks for it again only after an error', async () => {
+    const source = createSource()
+    const store = new CatalogStore(source)
+
+    const failing = store.open()
+    await store.open()
+    expect(source.calls).toHaveLength(1)
+    source.calls[0].reject(new Error('offline'))
+    await failing
+
+    const loading = store.open()
+    source.calls[1].resolve(SHOWROOM_LIST_FIXTURE)
+    await loading
+    await store.open()
+    expect(source.calls).toHaveLength(2)
+
+    const [first] = SHOWROOM_LIST_FIXTURE.items
+    expect(store.find(first.id)).toEqual(first)
+    expect(store.find('unknown')).toBeUndefined()
+  })
+
   it('aborts the previous load and ignores its late answer', async () => {
     const source = createSource()
     const store = new CatalogStore(source)

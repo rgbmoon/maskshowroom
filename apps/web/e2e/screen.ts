@@ -9,8 +9,11 @@ export type Picture = { width: number; height: number; data: Uint8Array }
 
 /** Снимает страницу, а не канвас: буфер WebGL после показа пуст. Интерфейс поверх сцены на время прячет. */
 export const capture = async (page: Page): Promise<Picture> => {
-  const png = await page.screenshot({ style: '#app { visibility: hidden }' })
+  return decodePng(page, await page.screenshot({ style: '#app { visibility: hidden }' }))
+}
 
+/** Разбирает снимок страницы на точки. */
+export const decodePng = async (page: Page, png: Buffer): Promise<Picture> => {
   const { width, height, base64 } = await page.evaluate(
     async (source) => {
       const image = new Image()
