@@ -1,0 +1,124 @@
+.still {
+  --photo-top: 6.5dvh;
+  --photo-left: calc(50vw - 38dvh);
+  --photo-side: 72dvh;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(var(--lit) 30%, var(--wall) 88%);
+  color: var(--pale);
+  pointer-events: none;
+}
+
+.still[data-empty] {
+  background: var(--ink);
+}
+
+/* Снимок стоит там, где потом встанет сама маска, и растворяется в стене со всех сторон */
+.photo,
+.blank {
+  position: absolute;
+  top: var(--photo-top);
+  left: var(--photo-left);
+  width: var(--photo-side);
+  height: var(--photo-side);
+  transform-origin: 0 0;
+  mask:
+    linear-gradient(90deg, transparent, #000 14% 76%, transparent) intersect,
+    linear-gradient(transparent, #000 12% 76%, transparent);
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+}
+
+.blank svg {
+  width: 52%;
+  aspect-ratio: 236 / 44.6;
+}
+
+.still[data-motion='opening'] {
+  animation: open 0.62s cubic-bezier(0.5, 0, 0.15, 1) both;
+}
+
+.still[data-motion='opening'] > * {
+  animation: take-off 0.62s cubic-bezier(0.5, 0, 0.15, 1) both;
+}
+
+.still[data-motion='closing'] {
+  animation: close 0.46s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+.still[data-motion='closing'] > * {
+  animation: land 0.46s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+.still[data-motion='covering'] {
+  z-index: 3;
+  animation: cover 0.11s linear both;
+}
+
+.still[data-motion='leaving'] {
+  animation: dissolve 0.24s linear both;
+}
+
+@keyframes open {
+  from {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+
+  to {
+    clip-path: circle(var(--radius) at var(--x) var(--y));
+  }
+}
+
+@keyframes close {
+  from {
+    clip-path: circle(var(--radius) at var(--x) var(--y));
+  }
+
+  to {
+    clip-path: circle(0 at var(--x) var(--y));
+  }
+}
+
+@keyframes take-off {
+  from {
+    transform: var(--in-tile);
+  }
+}
+
+@keyframes land {
+  to {
+    transform: var(--in-tile);
+  }
+}
+
+@keyframes cover {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dissolve {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (width < 600px) {
+  .still {
+    --photo-top: 8.6dvh;
+    --photo-left: 1.5vw;
+    --photo-side: 97vw;
+  }
+}
+
+@media (height <= 500px) and (orientation: landscape) {
+  .still {
+    --photo-top: 6.5dvh;
+    --photo-left: calc(50vw - 38dvh);
+    --photo-side: 72dvh;
+  }
+}

@@ -14,6 +14,20 @@
   scrollbar-width: none;
   touch-action: pan-x;
   mask: linear-gradient(var(--toward), transparent, #000 var(--before) calc(100% - var(--after)), transparent);
+  animation: up 0.45s 0.16s var(--ease-out) backwards;
+}
+
+/* Ряд стоит над панелью кнопок: ей надо открыть место и под собой */
+@keyframes up {
+  from {
+    translate: 0 calc(110% + var(--low));
+  }
+}
+
+@keyframes aside {
+  from {
+    translate: -110% 0;
+  }
 }
 
 .strip[data-more-before] {
@@ -31,6 +45,7 @@
 }
 
 .link {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -109,6 +124,32 @@
     color-mix(in oklch, currentColor 30%, transparent);
 }
 
+/* Тур обводит маску, которую предлагает надеть */
+.link[data-hinted]::after {
+  position: absolute;
+  top: calc(6px + var(--picture) / 2);
+  left: 50%;
+  width: var(--picture);
+  height: var(--picture);
+  margin: calc(var(--picture) / -2);
+  border: 3px solid var(--text);
+  border-radius: 50%;
+  content: '';
+  animation: ping 1.6s ease-out infinite;
+}
+
+@keyframes ping {
+  from {
+    opacity: 1;
+    scale: 0.8;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.25;
+  }
+}
+
 /* Узкий десктоп, планшет и телефон: ряд стоит над панелью */
 @media (width < 1280px), (pointer: coarse) and (width <= 1400px) {
   .strip {
@@ -136,6 +177,7 @@
     overflow: hidden auto;
     padding: 0 0 var(--safe-bottom) var(--safe-left);
     touch-action: pan-y;
+    animation-name: aside;
   }
 
   .strip ul {
@@ -143,9 +185,13 @@
   }
 
   .link {
-    position: relative;
     height: 72px;
     padding: 5px 0 5px 6px;
+  }
+
+  .link[data-hinted]::after {
+    top: 50%;
+    left: calc(50% + 3px);
   }
 
   .name {

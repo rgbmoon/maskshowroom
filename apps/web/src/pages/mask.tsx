@@ -1,34 +1,66 @@
 import { observer } from 'mobx-react-lite'
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
-import { MaskPicture } from '#src/components/mask-picture.tsx'
+import { Help } from '#src/components/help.tsx'
+import { Icon } from '#src/components/icon.tsx'
 import { MaskStrip } from '#src/components/mask-strip.tsx'
 import { Notice } from '#src/components/notice.tsx'
+import { PassageContext } from '#src/components/passage'
+import { Spoken } from '#src/components/spoken.tsx'
+import { openRadius, Still } from '#src/components/still.tsx'
+import type { StillMotion } from '#src/components/still.tsx'
+import { farewellText, spokenTour } from '#src/components/tour-text'
+import { Tour } from '#src/components/tour.tsx'
+import { useInsets } from '#src/components/use-insets'
+import { useReducedMotion } from '#src/components/use-media-query'
 import { usePageTitle } from '#src/components/use-page-title'
+import { usePageZoomGuard } from '#src/components/use-page-zoom-guard'
+import { useTouch } from '#src/components/use-touch'
+import { useViewKeys } from '#src/components/use-view-keys'
 import { isFromList, isLongTitle, isPlainClick, maskPath, paletteStyle } from '#src/components/utils'
+import { ViewControls } from '#src/components/view-controls.tsx'
+import { ViewVoice } from '#src/components/view-voice.tsx'
 import type { CatalogStore } from '#src/stores/catalog'
 import { CATALOG_STATUS, MASK_STATUS, STAGE_STATUS } from '#src/stores/constants'
 import type { MaskStore } from '#src/stores/mask'
-import type { CatalogItems } from '#src/stores/types'
+import type { TourStore } from '#src/stores/tour'
+import { TOUR_PHASE, TOUR_STEP } from '#src/stores/tour-constants'
+import type { ViewStore } from '#src/stores/view'
 
 import styles from './mask.module.css'
 
 type MaskPageProps = {
   catalog: CatalogStore
   mask: MaskStore
+  view: ViewStore
+  tour: TourStore
+  /** Телефон или планшет: по нему выбираются слова подсказок до первого нажатия. */
+  isTouchDevice: boolean
   /** Страница открыта: пора загрузить и запустить сцену. */
   onStageNeeded: () => void
 }
 
 /** Одна маска на сцене. Какую показать, говорит адрес; канвас лежит под страницей, здесь только интерфейс поверх него. */
-export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeeded }: MaskPageProps) {
+export const MaskPage = observer(function MaskPage({
+  catalog,
+  mask,
+  view,
+  tour,
+  isTouchDevice,
+  onStageNeeded,
+}: MaskPageProps) {
   const { id = '' } = useParams()
   const { state } = useLocation() as { state: unknown }
   const navigate = useNavigate()
+  const page = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const isLeaving = useRef(false)
+  const scene = useRef<HTMLDivElement>(null)
+  const helpButton = useRef<HTMLButtonElement>(null)
+  const [isHelpOpen, setHelpOpen] = useState(false)
+  const isTouch = useTouch(isTouchDevice)
+  const isReduced = useReducedMotion()
 
   const { status, items } = catalog
   const { status: maskStatus, shown, shownId, failedId } = mask
@@ -38,14 +70,30 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
   const visible = shownId === null ? chosen : catalog.find(shownId)
   const roomColor = shown?.roomColor ?? chosen?.roomColor
   const isMissing = status === CATALOG_STATUS.ready && !isKnown
+  const isShown = shown !== null
+  const hasStrip = items.length > 1
+  const hasStage = mask.stage === STAGE_STATUS.loading || mask.stage === STAGE_STATUS.ready
+
+  const { opening, finishOpening, setDeparture } = useContext(PassageContext)
+  const isOpening = opening !== null && !isReduced
+  // Стена закрывает сцену, пока там пусто или комната ещё раскрывается, а потом растворяется
+  const isCovered = !isShown || isOpening
+  const [isDissolved, setDissolved] = useState(false)
+  const isClear = !isCovered && (isDissolved || isReduced)
+  const [isLeaving, setLeaving] = useState(false)
 
   usePageTitle(isMissing ? 'Mask not found' : (visible?.title ?? null))
+  usePageZoomGuard(page)
+  useInsets(page, view, `${hasStrip} ${hasStage} ${isMissing}`)
 
   useEffect(() => {
     onStageNeeded()
     void catalog.open()
-    return () => mask.clear()
-  }, [catalog, mask, onStageNeeded])
+    return () => {
+      tour.close()
+      mask.clear()
+    }
+  }, [catalog, mask, tour, onStageNeeded])
 
   useEffect(() => {
     if (!isKnown) return
@@ -62,20 +110,63 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
 
   useEffect(() => heading.current?.focus(), [])
 
+  // Уйти могут и кнопкой браузера: список должен знать, какая комната сжимается в плитку
+  useEffect(() => {
+    setDeparture(visible ? { mask: visible, radius: null } : null)
+    return () => setDeparture(null)
+  }, [visible, setDeparture])
+
+  useEffect(() => {
+    if (isClear) tour.offer(hasStrip)
+  }, [isClear, hasStrip, tour])
+
+  // Нажали на саму сцену: клавиши теперь её, даже если одиночные отключены
+  useEffect(() => {
+    const onClick = ({ target }: MouseEvent) => {
+      if (target instanceof Element && target.closest('#stage')) scene.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
+
+  const hasLeft = useRef(false)
   /** К списку ведёт запись истории, из которой пришли; при прямом заходе её нет. Второй раз подряд увёл бы с сайта. */
-  const leave = () => {
-    if (isLeaving.current) return
-    isLeaving.current = true
+  const goToList = () => {
+    if (hasLeft.current) return
+    hasLeft.current = true
     void (isFromList(state) ? navigate(-1) : navigate('/'))
   }
 
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) leave()
+  const leave = () => {
+    if (visible) setDeparture({ mask: visible, radius: openRadius(page.current) })
+    // Сцену сначала закрывает стена: дальше в плитку сжимается она
+    if (isCovered || isReduced) goToList()
+    else setLeaving(true)
+  }
+
+  const onStillMotionEnd = (motion: StillMotion) => {
+    if (motion === 'opening') finishOpening()
+    if (motion === 'leaving') setDissolved(true)
+    if (motion === 'covering') goToList()
+  }
+
+  const step = (by: 1 | -1) => {
+    const index = items.findIndex((item) => item.id === id)
+    if (index === -1 || !hasStrip) return
+    void navigate(maskPath(items[(index + by + items.length) % items.length].id), { replace: true, state })
+  }
+
+  useViewKeys({
+    view,
+    tour,
+    isShown,
+    isHelpOpen,
+    onHelp: () => {
+      if (hasStage) setHelpOpen(true)
+    },
+    onStep: step,
+    onLeave: leave,
   })
-  useEffect(() => {
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
   if (isMissing) {
     return (
@@ -87,7 +178,6 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
     )
   }
 
-  const hasStrip = items.length > 1
   /** Нажатая кнопка исчезнет вместе с плашкой: фокус не должен потеряться. */
   const retry = (load: () => Promise<void>) => {
     void load()
@@ -96,12 +186,22 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
 
   return (
     <div
+      ref={page}
       data-stage-page
       data-single={hasStrip ? undefined : true}
+      data-opening={isOpening || undefined}
       className={styles.page}
       style={roomColor === undefined ? undefined : paletteStyle(roomColor)}
     >
-      {shown === null && <Still mask={chosen} />}
+      {!isClear && (
+        <Still
+          mask={chosen}
+          motion={isOpening ? 'opening' : isCovered ? undefined : 'leaving'}
+          place={isOpening ? opening : null}
+          onMotionEnd={onStillMotionEnd}
+        />
+      )}
+      {isLeaving && <Still mask={visible} motion="covering" onMotionEnd={onStillMotionEnd} />}
       {hasStrip && <div className={styles.fade} />}
 
       <h1
@@ -113,7 +213,36 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
         {visible?.title}
       </h1>
 
-      <Progress catalog={catalog} mask={mask} title={chosen?.title} hasPhoto={Boolean(chosen?.previewUrl)} />
+      {isShown && (
+        <>
+          <div
+            ref={scene}
+            data-scene
+            tabIndex={0}
+            role="group"
+            aria-roledescription="3D view"
+            aria-label={`Figure wearing ${visible?.title ?? 'a mask'}`}
+            aria-describedby="scene-keys"
+            className={styles.scene}
+          />
+          <p id="scene-keys" hidden>
+            Arrow keys turn and tilt the figure, plus and minus zoom, F switches between the close-up and the full
+            figure, question mark opens help.
+          </p>
+          <ViewVoice view={view} />
+        </>
+      )}
+
+      <Progress
+        catalog={catalog}
+        mask={mask}
+        tour={tour}
+        title={chosen?.title}
+        hasPhoto={Boolean(chosen?.previewUrl)}
+        isClear={isClear}
+        isTouch={isTouch}
+        isReduced={isReduced}
+      />
 
       {status === CATALOG_STATUS.error && (
         <Failure title="The masks didn’t load" action="Try again" onAction={() => retry(() => catalog.load())}>
@@ -141,7 +270,19 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
         </Failure>
       )}
 
-      {hasStrip && <MaskStrip items={items} currentId={id} mask={mask} linkState={state} />}
+      <Tour
+        tour={tour}
+        view={view}
+        mask={mask}
+        isTouch={isTouch}
+        isReduced={isReduced}
+        isHidden={isHelpOpen}
+        sceneRef={scene}
+      />
+
+      {hasStrip && (
+        <MaskStrip items={items} currentId={id} mask={mask} linkState={state} hintId={hintOf(tour, items, id)} />
+      )}
 
       <Link
         to="/"
@@ -152,63 +293,84 @@ export const MaskPage = observer(function MaskPage({ catalog, mask, onStageNeede
           leave()
         }}
       >
-        <svg viewBox="0 0 26 26" aria-hidden="true">
-          <path d="M23 13H4M12 5l-8 8 8 8" />
-        </svg>
+        <Icon name="back" />
         <span>All masks</span>
       </Link>
+
+      {hasStage && <ViewControls view={view} isShown={isShown} onHelp={() => setHelpOpen(true)} helpRef={helpButton} />}
+
+      {isHelpOpen && (
+        <Help
+          tour={tour}
+          isShown={isShown}
+          onShow={() => tour.open(hasStrip)}
+          onReset={() => view.reset()}
+          onClose={() => {
+            setHelpOpen(false)
+            helpButton.current?.focus()
+          }}
+        />
+      )}
     </div>
   )
 })
+
+/** Какую маску тур предлагает надеть: соседнюю с той, что на сцене. */
+const hintOf = (tour: TourStore, items: CatalogStore['items'], id: string): string | null => {
+  if (tour.phase !== TOUR_PHASE.step || tour.step !== TOUR_STEP.swap) return null
+  const index = items.findIndex((item) => item.id === id)
+  return (items[index + 1] ?? items[index - 1])?.id ?? null
+}
 
 const failureHint = (hasLastMask: boolean, hasChoice: boolean): string => {
   if (hasLastMask) return 'The last mask stays on.'
   return hasChoice ? 'Try again or pick another one.' : 'Check your connection and try again.'
 }
 
-/** Стена цвета маски и её снимок, пока сцене нечего показать. Закрывает канвас: комната на нём ещё нейтральная. */
-const Still = ({ mask }: { mask: CatalogItems[number] | undefined }) => (
-  <div className={styles.still} data-empty={mask === undefined || undefined}>
-    {mask && (
-      <MaskPicture key={mask.id} url={mask.previewUrl} imageClassName={styles.photo} blankClassName={styles.blank} />
-    )}
-  </div>
-)
-
 type ProgressProps = {
   catalog: CatalogStore
   mask: MaskStore
+  tour: TourStore
   /** Название выбранной маски. */
   title: string | undefined
   hasPhoto: boolean
+  /** Сцену уже ничто не закрывает. */
+  isClear: boolean
+  isTouch: boolean
+  isReduced: boolean
 }
 
 /**
- * Что происходит с маской. Видимая плашка меняется с каждым процентом, поэтому программе чтения с экрана достаётся
- * отдельный текст: он меняется только вместе с состоянием.
+ * Что происходит с маской и туром. Видимая плашка меняется с каждым процентом, поэтому программе чтения с экрана
+ * достаётся отдельный текст: он меняется только вместе с состоянием.
  */
-const Progress = observer(function Progress({ catalog, mask, title, hasPhoto }: ProgressProps) {
-  const { note, spoken } = describe(catalog, mask, title, hasPhoto)
+const Progress = observer(function Progress({ tour, isTouch, isReduced, ...rest }: ProgressProps) {
+  const { note, spoken, isReady } = describe(rest)
+  const tourSpoken = isReady ? spokenTour(tour, isTouch, isReduced) : null
+  const isFarewell = tour.phase === TOUR_PHASE.farewell && !isReduced
+  // Плашка тура занимает то же место, а ход загрузки виден и под маской в ряду
+  const shownNote = isFarewell && isReady ? farewellText(isTouch) : tour.isOn ? null : note
   return (
     <>
-      <p role="status" className={styles.spoken}>
-        {spoken}
-      </p>
-      {note !== null && (
+      <Spoken isStatus>{tourSpoken ?? spoken}</Spoken>
+      {shownNote !== null && (
         <p aria-hidden="true" className={styles.note}>
-          {note}
+          {shownNote}
         </p>
       )}
     </>
   )
 })
 
-const describe = (
-  catalog: CatalogStore,
-  mask: MaskStore,
-  title: string | undefined,
-  hasPhoto: boolean
-): { note: string | null; spoken: string } => {
+type Description = { note: string | null; spoken: string; isReady?: boolean }
+
+const describe = ({
+  catalog,
+  mask,
+  title,
+  hasPhoto,
+  isClear,
+}: Pick<ProgressProps, 'catalog' | 'mask' | 'title' | 'hasPhoto' | 'isClear'>): Description => {
   if (mask.stage === STAGE_STATUS.unsupported) {
     const text = hasPhoto ? '3D is off in this browser. Showing a photo.' : '3D is off in this browser.'
     return { note: text, spoken: text }
@@ -217,9 +379,12 @@ const describe = (
     return { note: null, spoken: '' }
   }
   if (title === undefined) return { note: 'Loading', spoken: 'Loading' }
-  return mask.status === MASK_STATUS.ready
-    ? { note: null, spoken: `${title} is ready.` }
-    : { note: `Loading ${Math.round(mask.progress * 100)}%`, spoken: `Loading ${title}` }
+  if (mask.status !== MASK_STATUS.ready) {
+    return { note: `Loading ${Math.round(mask.progress * 100)}%`, spoken: `Loading ${title}` }
+  }
+  return isClear
+    ? { note: null, spoken: `${title} is ready.`, isReady: true }
+    : { note: null, spoken: `Loading ${title}` }
 }
 
 type FailureProps = { title: string; children: ReactNode; action: string; onAction: () => void }

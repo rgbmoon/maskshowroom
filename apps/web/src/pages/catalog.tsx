@@ -1,11 +1,15 @@
 import { observer } from 'mobx-react-lite'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
 import { Eyes } from '#src/components/eyes.tsx'
-import { MaskTile } from '#src/components/mask-tile.tsx'
+import { MaskTile, placeOf } from '#src/components/mask-tile.tsx'
+import { PassageContext } from '#src/components/passage'
+import type { Departure, TilePlace } from '#src/components/passage'
+import { Still } from '#src/components/still.tsx'
 import type { EyesState } from '#src/components/types'
+import { useReducedMotion } from '#src/components/use-media-query'
 import { usePageTitle } from '#src/components/use-page-title'
 import { catalogSize } from '#src/components/utils'
 import type { CatalogStore } from '#src/stores/catalog'
@@ -26,25 +30,45 @@ export const CatalogPage = observer(function CatalogPage({ catalog, onReady }: C
   const isBare = !isReady || items.length === 0
 
   const heading = useRef<HTMLHeadingElement>(null)
-  const returnTile = useRef<HTMLAnchorElement>(null)
-  const [returnId] = useState(() => catalog.lastOpenedId)
+  const tiles = useRef<HTMLUListElement>(null)
+  const isReduced = useReducedMotion()
+  const { open, finishOpening, takeDeparture } = useContext(PassageContext)
+  // Пока комната раскрывается, список остаётся под ней, хотя адрес уже другой
+  const isCurrent = useLocation().pathname === '/'
+  const [closing, setClosing] = useState<(Departure & { place: TilePlace | null }) | null>(null)
 
-  usePageTitle(null)
+  usePageTitle(null, isCurrent)
   useEffect(() => void catalog.open(), [catalog])
   useEffect(() => {
     if (isReady) onReady()
   }, [isReady, onReady])
 
-  // Возврат со страницы маски. Прокрутку уже восстановил маршрутизатор: сдвигаем её, только если плитки не видно
+  // Со страницы маски вернулись: до первого кадра закрываем список её стеной, чтобы он не мелькнул
+  useLayoutEffect(() => {
+    if (!isCurrent) return
+    finishOpening()
+    const departure = takeDeparture()
+    if (departure && !isReduced && isReady) setClosing({ ...departure, place: null })
+  }, [isCurrent, isReady, isReduced, finishOpening, takeDeparture])
+
+  // Прокрутку к этому времени уже восстановил маршрутизатор: сдвигаем её, только если плитки не видно
   useEffect(() => {
-    const tile = returnTile.current
-    if (!isReady || !tile || catalog.lastOpenedId === null) return
+    const id = catalog.lastOpenedId
+    if (!isCurrent || !isReady) return
 
     catalog.lastOpenedId = null
+    const index = catalog.items.findIndex((item) => item.id === id)
+    const tile = tiles.current?.children[index]?.querySelector('a')
+    if (!tile) {
+      setClosing(null)
+      return
+    }
     tile.focus({ preventScroll: true })
     const { top, bottom } = tile.getBoundingClientRect()
     if (bottom <= 0 || top >= window.innerHeight) tile.scrollIntoView({ block: 'center' })
-  }, [catalog, isReady])
+    const place = placeOf(tile)
+    setClosing((last) => last && { ...last, place })
+  }, [catalog, isCurrent, isReady])
 
   const retry = () => {
     void catalog.load()
@@ -78,15 +102,16 @@ export const CatalogPage = observer(function CatalogPage({ catalog, onReady }: C
       {isBare ? (
         <Wall eyes={WALL_EYES[status]} />
       ) : (
-        <ul role="list" aria-label="Masks" className={styles.masks}>
+        <ul ref={tiles} role="list" aria-label="Masks" className={styles.masks}>
           {items.map((item) => (
             <MaskTile
               key={item.id}
               mask={item}
-              onOpen={(id) => {
+              onOpen={(id, place) => {
                 catalog.lastOpenedId = id
+                setClosing(null)
+                if (!isReduced) open(place)
               }}
-              linkRef={item.id === returnId ? returnTile : undefined}
             />
           ))}
         </ul>
@@ -95,6 +120,19 @@ export const CatalogPage = observer(function CatalogPage({ catalog, onReady }: C
       <footer className={styles.foot}>
         <Link to="/terms">Terms of use</Link>
       </footer>
+
+      {/* Комната, которая не успела раскрыться, ждёт места плитки: закрывать весь экран ей нечем */}
+      {closing && (closing.place || closing.radius === null) && (
+        <div className={styles.closing}>
+          <Still
+            mask={closing.mask}
+            motion={closing.place ? 'closing' : undefined}
+            place={closing.place}
+            radius={closing.radius}
+            onMotionEnd={() => setClosing(null)}
+          />
+        </div>
+      )}
     </main>
   )
 })

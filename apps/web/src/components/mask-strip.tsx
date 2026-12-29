@@ -9,6 +9,7 @@ import type { CatalogItems } from '#src/stores/types'
 
 import { MaskPicture } from './mask-picture.tsx'
 import styles from './mask-strip.module.css'
+import { PANEL } from './use-insets'
 import { maskPath } from './utils'
 
 type MaskStripProps = {
@@ -17,10 +18,12 @@ type MaskStripProps = {
   mask: MaskStore
   /** Состояние записи истории: смена маски заменяет запись, а путь назад должен остаться прежним. */
   linkState: unknown
+  /** Ячейка, которую обводит тур. */
+  hintId: string | null
 }
 
 /** Ряд масок. На телефоне боком это столбик, поэтому обе оси считаем одинаково. */
-export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, linkState }: MaskStripProps) {
+export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, linkState, hintId }: MaskStripProps) {
   const strip = useRef<HTMLElement>(null)
   const list = useRef<HTMLUListElement>(null)
   // Весь ряд — одна остановка Tab: на выбранной маске или на той, куда фокус увели стрелками
@@ -36,6 +39,12 @@ export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, l
     isPlaced.current = true
   }, [currentIndex])
 
+  // Маску сменили клавишей: фокус в ряду идёт за ней
+  useEffect(() => {
+    if (!strip.current?.contains(document.activeElement)) return
+    list.current?.children[currentIndex]?.querySelector('a')?.focus({ preventScroll: true })
+  }, [currentIndex])
+
   useEffect(() => {
     const [frame, row] = [strip.current, list.current]
     if (!frame || !row) return
@@ -48,10 +57,13 @@ export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, l
       update()
     })
     observer.observe(frame)
-    frame.addEventListener('scroll', update, { passive: true })
+    const listening = new AbortController()
+    const { signal } = listening
+    frame.addEventListener('scroll', update, { signal, passive: true })
+    frame.addEventListener('wheel', (event) => scrollAcross(frame, event), { signal, passive: false })
     return () => {
       observer.disconnect()
-      frame.removeEventListener('scroll', update)
+      listening.abort()
     }
   }, [])
 
@@ -72,7 +84,7 @@ export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, l
   }
 
   return (
-    <nav ref={strip} aria-label="Masks" className={styles.strip}>
+    <nav {...PANEL} ref={strip} aria-label="Masks" className={styles.strip}>
       <ul
         ref={list}
         role="list"
@@ -88,6 +100,7 @@ export const MaskStrip = observer(function MaskStrip({ items, currentId, mask, l
               mask={mask}
               isCurrent={item.id === currentId}
               isTabStop={item.id === tabStopId}
+              isHinted={item.id === hintId}
               linkState={linkState}
               onFocus={() => setFocusedId(item.id)}
             />
@@ -103,12 +116,13 @@ type StripLinkProps = {
   mask: MaskStore
   isCurrent: boolean
   isTabStop: boolean
+  isHinted: boolean
   linkState: unknown
   onFocus: () => void
 }
 
 const StripLink = observer(function StripLink(props: StripLinkProps) {
-  const { item, mask, isCurrent, isTabStop, linkState, onFocus } = props
+  const { item, mask, isCurrent, isTabStop, isHinted, linkState, onFocus } = props
   // Проценты читает только выбранная: остальные из-за них не перерисовываются
   const progress = isCurrent && mask.status === MASK_STATUS.loading ? mask.progress : null
 
@@ -122,6 +136,7 @@ const StripLink = observer(function StripLink(props: StripLinkProps) {
       draggable={false}
       onFocus={onFocus}
       className={styles.link}
+      data-hinted={isHinted || undefined}
       data-loading={progress === null ? undefined : true}
       style={progress === null ? undefined : ({ '--progress': progress } as CSSProperties)}
     >
@@ -173,4 +188,11 @@ const markEdges = (strip: HTMLElement): void => {
     'data-more-after',
     scrollLeft + clientWidth < scrollWidth - 1 || scrollTop + clientHeight < scrollHeight - 1
   )
+}
+
+/** Колесо мыши крутится только вверх и вниз: ряду это «вправо» и «влево». Щипок на трекпаде сюда не относится. */
+const scrollAcross = (strip: HTMLElement, event: WheelEvent): void => {
+  if (event.ctrlKey || event.deltaX !== 0 || strip.scrollWidth <= strip.clientWidth) return
+  event.preventDefault()
+  strip.scrollBy({ left: event.deltaY, behavior: 'instant' })
 }

@@ -24,6 +24,7 @@ import { CatalogStore } from '#src/stores/catalog'
 import { STAGE_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
 import { SnapshotStore } from '#src/stores/snapshot'
+import { TourStore } from '#src/stores/tour'
 import type { StageStatus } from '#src/stores/types'
 import { ViewStore } from '#src/stores/view'
 import { TOKENS } from '#src/tokens'
@@ -50,9 +51,13 @@ container.bind(TOKENS.catalogStore).to(CatalogStore)
 container.bind(TOKENS.maskStore).to(MaskStore)
 container.bind(TOKENS.viewStore).to(ViewStore)
 container.bind(TOKENS.snapshotStore).to(SnapshotStore)
+container.bind(TOKENS.tourStore).to(TourStore)
 
 const catalog = container.get<CatalogStore>(TOKENS.catalogStore)
 const mask = container.get<MaskStore>(TOKENS.maskStore)
+const view = container.get<ViewStore>(TOKENS.viewStore)
+const tour = container.get<TourStore>(TOKENS.tourStore)
+const isTouchDevice = container.get<boolean>(TOKENS.isTouchDevice)
 
 const importStage = () => import('#src/scenes/stage-module')
 
@@ -128,7 +133,16 @@ const router = createBrowserRouter([
           { index: true, element: <CatalogPage catalog={catalog} onReady={preloadStage} /> },
           {
             path: 'masks/:id',
-            element: <MaskPage catalog={catalog} mask={mask} onStageNeeded={requestStage} />,
+            element: (
+              <MaskPage
+                catalog={catalog}
+                mask={mask}
+                view={view}
+                tour={tour}
+                isTouchDevice={isTouchDevice}
+                onStageNeeded={requestStage}
+              />
+            ),
           },
           { path: 'terms', element: <TermsPage /> },
           {

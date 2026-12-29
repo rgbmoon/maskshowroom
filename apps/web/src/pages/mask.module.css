@@ -12,18 +12,22 @@
   position: fixed;
   inset: 0;
   height: 100dvh;
+  /* Щипок над панелями не увеличивает страницу; прокрутку ряда он разрешает себе сам */
+  touch-action: none;
 }
 
 .page[data-single] {
   --row: 0px;
 }
 
-/* Название на стене */
+/* Название на стене. Подложка цвета стены: под ним бывает и угол потемнее, и тень фигуры, и маска вплотную */
 .title {
   position: absolute;
   top: calc(18px + var(--safe-top));
   left: calc(18px + var(--safe-left));
   max-width: min(46ch, 40vw);
+  background: var(--wall);
+  box-shadow: 0 0 10px 6px var(--wall);
   color: var(--text);
   font: 600 17px/1.25 var(--font-text);
   overflow-wrap: anywhere;
@@ -33,6 +37,23 @@
   font-size: 15px;
 }
 
+/* Место для фокуса: сама сцена лежит под страницей, жесты достаются ей */
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+.scene:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: -10px;
+  box-shadow: inset 0 0 0 6px var(--pale);
+}
+
+/* Пока комната раскрывается, вокруг круга ещё список: надписи ждут стены */
+.page[data-opening] :is(.title, .fade, .note) {
+  animation: appear 0.2s 0.42s backwards;
+}
+
 /* Под рядом сцена уходит в чистый цвет стены: иначе подпись не прочитать на пёстрой маске */
 .fade {
   position: absolute;
@@ -40,46 +61,8 @@
   bottom: 0;
   left: 0;
   height: calc(var(--low) + var(--row) * var(--reach));
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--wall) 90%, transparent) calc(var(--low) + var(--row) * 0.34),
-    transparent
-  );
-}
-
-.still {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: linear-gradient(var(--lit) 30%, var(--wall) 88%);
-  color: var(--pale);
-}
-
-.still[data-empty] {
-  background: var(--ink);
-}
-
-/* Снимок стоит там, где потом встанет сама маска, и растворяется в стене со всех сторон */
-.photo,
-.blank {
-  position: absolute;
-  top: 6.5dvh;
-  left: calc(50% - 38dvh);
-  width: 72dvh;
-  height: 72dvh;
-  mask:
-    linear-gradient(90deg, transparent, #000 14% 76%, transparent) intersect,
-    linear-gradient(transparent, #000 12% 76%, transparent);
-}
-
-.blank {
-  display: grid;
-  place-items: center;
-}
-
-.blank svg {
-  width: 52%;
-  aspect-ratio: 236 / 44.6;
+  /* Под именами — сам цвет стены: у границ разрешённой светлоты запаса контраста нет, и любая примесь его съедает */
+  background: linear-gradient(to top, var(--wall) calc(var(--low) + var(--row) * 0.34), transparent);
 }
 
 /* «Назад» */
@@ -98,16 +81,19 @@
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
-  touch-action: manipulation;
+  animation: up 0.45s 0.16s var(--ease-out) backwards;
 }
 
-.back svg {
-  width: 26px;
-  height: 26px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
+@keyframes up {
+  from {
+    translate: 0 calc(100% + var(--safe-bottom));
+  }
+}
+
+@keyframes aside {
+  from {
+    translate: -110% 0;
+  }
 }
 
 @media (hover: hover) {
@@ -149,15 +135,6 @@
   from {
     opacity: 0;
   }
-}
-
-.spoken {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .failure {
@@ -225,6 +202,7 @@
     height: var(--low);
     background: var(--ink);
     content: '';
+    animation: up 0.45s 0.16s var(--ease-out) backwards;
   }
 
   .title {
@@ -264,14 +242,6 @@
     width: calc(100% / 7);
     padding: 0;
   }
-
-  .photo,
-  .blank {
-    top: 8.6dvh;
-    left: 1.5vw;
-    width: 97vw;
-    height: 97vw;
-  }
 }
 
 @media (width < 600px) and (height <= 700px) {
@@ -293,8 +263,17 @@
   }
 
   .page::after,
-  .fade {
+  .page[data-single] .fade {
     display: none;
+  }
+
+  /* Ряд стоит столбиком, и цвет стены нужен черте у выбранной маски */
+  .fade {
+    top: 0;
+    right: auto;
+    width: calc(56px + var(--safe-left));
+    height: auto;
+    background: linear-gradient(to right, var(--wall) calc(10px + var(--safe-left)), transparent);
   }
 
   .title {
@@ -314,6 +293,7 @@
     width: calc(78px + var(--safe-left));
     height: 52px;
     padding: 0 0 0 var(--safe-left);
+    animation-name: aside;
   }
 
   .page :is(.note, .failure) {
@@ -324,14 +304,6 @@
     max-height: calc(100dvh - 28px);
     padding: 16px 20px 18px;
     font-size: 16px;
-  }
-
-  .photo,
-  .blank {
-    top: 6.5dvh;
-    left: calc(50% - 38dvh);
-    width: 72dvh;
-    height: 72dvh;
   }
 }
 

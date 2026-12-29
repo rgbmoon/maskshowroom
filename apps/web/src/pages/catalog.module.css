@@ -82,6 +82,15 @@
   text-decoration-thickness: 2px;
 }
 
+/* Стена маски, с которой вернулись: сжимается в её плитку поверх списка и нажатиям не мешает */
+.closing {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  height: 100dvh;
+  pointer-events: none;
+}
+
 /* Загрузка, пусто, ошибка: слева плашка, справа стена с прорезями */
 .bare {
   display: grid;

@@ -1,0 +1,124 @@
+/* Высоту панели и отступ под ней задаёт страница: --bar, --safe-bottom */
+.controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  height: calc(var(--bar) + var(--safe-bottom));
+  animation: up 0.45s 0.22s var(--ease-out) backwards;
+}
+
+.controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 60px;
+  padding-bottom: var(--safe-bottom);
+  background: var(--ink);
+  color: var(--pale);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.controls .plan {
+  width: 146px;
+}
+
+@media (hover: hover) {
+  .controls button:hover {
+    background: var(--ink2);
+  }
+}
+
+.controls button:active {
+  background: var(--pale);
+  color: var(--ink);
+}
+
+.controls button[aria-disabled] {
+  background: var(--ink);
+  color: color-mix(in oklch, var(--pale) 55%, var(--ink));
+  cursor: default;
+}
+
+/* Узкий десктоп, планшет и телефон: кнопки стоят в общей нижней панели, выше полосы жестов */
+@media (width < 1280px), (pointer: coarse) and (width <= 1400px) {
+  .controls {
+    right: var(--safe-right);
+    bottom: var(--safe-bottom);
+    z-index: 1;
+    height: var(--bar);
+    animation-name: up-from-bar;
+  }
+
+  .controls button {
+    width: 68px;
+    padding-bottom: 0;
+  }
+}
+
+/* Телефон: семь равных кнопок вместе с «назад» */
+@media (width < 600px) {
+  .controls {
+    right: 0;
+    left: calc(100% / 7);
+  }
+
+  .controls button,
+  .controls .plan {
+    flex: 1;
+    width: auto;
+  }
+}
+
+/* Телефон боком: столбик под правой рукой */
+@media (height <= 500px) and (orientation: landscape) {
+  .controls {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    flex-direction: column;
+    width: calc(64px + var(--safe-right));
+    height: auto;
+    padding-bottom: var(--safe-bottom);
+    background: var(--ink);
+    animation-name: aside;
+  }
+
+  .controls button,
+  .controls .plan {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    padding: 0 var(--safe-right) 0 0;
+  }
+}
+
+/* Имя кнопки остаётся программам чтения с экрана в aria-label */
+@media (width < 600px), (height <= 500px) and (orientation: landscape) {
+  .controls span {
+    display: none;
+  }
+}
+
+@keyframes up {
+  from {
+    translate: 0 110%;
+  }
+}
+
+/* Панель стоит выше полосы жестов: уехать за край надо и мимо неё */
+@keyframes up-from-bar {
+  from {
+    translate: 0 calc(100% + var(--safe-bottom));
+  }
+}
+
+@keyframes aside {
+  from {
+    translate: 110% 0;
+  }
+}

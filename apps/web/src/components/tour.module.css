@@ -1,0 +1,306 @@
+/* Место над рядом масок задаёт страница: --low, --row */
+.plaque {
+  position: absolute;
+  bottom: calc(var(--low) + var(--row) + 8px);
+  left: calc(18px + var(--safe-left));
+  width: 300px;
+  padding: 16px 18px 6px;
+  background: var(--ink);
+  color: var(--pale);
+  line-height: 1.35;
+  pointer-events: auto;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+  animation: rise 0.35s var(--ease-out) backwards;
+}
+
+.plaque[data-praise] {
+  background: var(--pale);
+  color: var(--ink);
+}
+
+.title {
+  display: block;
+  margin-bottom: 6px;
+  font: 750 27px/1 var(--font-display);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.plaque button {
+  min-height: 48px;
+  margin-right: -12px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.plaque button:focus-visible {
+  outline-color: currentColor;
+}
+
+.pips {
+  display: flex;
+  gap: 6px;
+}
+
+.pips i {
+  width: 22px;
+  height: 4px;
+  background: color-mix(in oklch, currentColor 32%, transparent);
+}
+
+.pips [data-state='now'] {
+  background: linear-gradient(90deg, currentColor 50%, color-mix(in oklch, currentColor 32%, transparent) 50%);
+}
+
+.pips [data-state='done'] {
+  background: currentColor;
+}
+
+/* Список шагов вместо показа */
+.plaque ol {
+  display: grid;
+  gap: 8px;
+  padding-left: 1.2em;
+}
+
+.plaque ol + button {
+  margin-left: -12px;
+}
+
+.plaque [data-done] {
+  text-decoration: line-through;
+}
+
+.done {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.timer,
+.beat {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.timer {
+  animation: tick linear;
+}
+
+/* Почти незаметное изменение, но не нулевое: анимацию без него браузер вправе не считать */
+@keyframes tick {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 0.01;
+  }
+}
+
+/* Показ начинается, когда глаз уже прочитал название шага. Пальцы и такт стартуют вместе */
+.demo {
+  --start: 0.5s;
+  --drag: 84px;
+  position: absolute;
+  top: 57%;
+  left: calc(50% + 7.5vw);
+  pointer-events: none;
+}
+
+.beat {
+  animation: tick var(--beat) var(--start) linear infinite;
+}
+
+.hands {
+  opacity: 0;
+  animation: show var(--cycle) var(--start) linear infinite;
+}
+
+.hands i {
+  position: absolute;
+  background: var(--pale);
+  box-shadow: 0 0 0 6px color-mix(in oklch, var(--ink) 45%, transparent);
+}
+
+.finger {
+  width: 38px;
+  height: 38px;
+  margin: -19px;
+  border-radius: 50%;
+}
+
+.wheel {
+  width: 34px;
+  height: 54px;
+  margin: -27px -17px;
+  border-radius: 17px;
+}
+
+.wheel::after {
+  position: absolute;
+  top: 20px;
+  left: 14px;
+  width: 6px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--ink);
+  content: '';
+}
+
+/* Полукруги синуса: показ в сторе считает поворот и масштаб по нему же */
+.finger[data-step='turn'] {
+  animation: drag var(--cycle) var(--start) infinite;
+}
+
+.finger[data-step='closer'] {
+  --from: 26px;
+  --to: 72px;
+}
+
+.finger[data-step='back'] {
+  --from: 76px;
+  --to: 30px;
+}
+
+.finger:is([data-step='closer'], [data-step='back']) {
+  translate: calc(var(--side) * var(--from)) calc(var(--side) * -1 * var(--from));
+  animation: spread var(--cycle) var(--start) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.wheel[data-step='closer'] {
+  --roll: -8px;
+}
+
+.wheel[data-step='back'] {
+  --roll: 12px;
+}
+
+.wheel::after {
+  animation: roll var(--cycle) var(--start) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+/* Показ занимает две трети круга, дальше пауза: см. DEMO_SHARE */
+@keyframes show {
+  0%,
+  66.667%,
+  100% {
+    opacity: 0;
+  }
+
+  6%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes drag {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1);
+  }
+
+  16.667% {
+    translate: var(--drag) 0;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+
+  50% {
+    translate: calc(-1 * var(--drag)) 0;
+    animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0);
+  }
+
+  66.667%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes spread {
+  33.333% {
+    translate: calc(var(--side) * var(--to)) calc(var(--side) * -1 * var(--to));
+  }
+
+  66.667%,
+  100% {
+    translate: calc(var(--side) * var(--from)) calc(var(--side) * -1 * var(--from));
+  }
+}
+
+@keyframes roll {
+  33.333% {
+    translate: 0 var(--roll);
+  }
+
+  66.667%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@media (width < 600px) {
+  .plaque {
+    right: 0;
+    bottom: calc(var(--low) + var(--row));
+    left: 0;
+    width: auto;
+    padding: 14px 16px 2px;
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .demo {
+    top: 45%;
+    left: 50%;
+  }
+}
+
+@media (width < 600px) and (height <= 700px) {
+  .plaque {
+    font-size: 15px;
+  }
+}
+
+/* Телефон боком: внизу слева, между столбиком масок и фигурой */
+@media (height <= 500px) and (orientation: landscape) {
+  .plaque {
+    right: auto;
+    bottom: 0;
+    left: calc(78px + var(--safe-left));
+    width: 262px;
+    padding: 12px 14px calc(2px + var(--safe-bottom));
+    font-size: 14px;
+  }
+
+  .title {
+    font-size: 21px;
+  }
+
+  .demo {
+    top: 66%;
+    left: 53%;
+  }
+}

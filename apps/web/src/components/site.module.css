@@ -1,0 +1,10 @@
+/* Список под раскрывающейся комнатой: стоит на месте, пока его не закроет круг */
+.held {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.held * {
+  pointer-events: none;
+}
