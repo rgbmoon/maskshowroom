@@ -1,5 +1,5 @@
 import { inject, injectable } from 'inversify'
-import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
+import { CustomToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
 
 import { TOKENS } from '#src/tokens'
 
@@ -7,6 +7,7 @@ import { PIXEL_RATIO_MAX } from './constants'
 import { ReflectionBaker } from './reflection-baker'
 import type { Ticker } from './ticker'
 import type { StageScene } from './types'
+import { installToneMapping } from './utils'
 
 /** Канвас на странице: создаёт его, держит по размеру хоста и рисует на нём сцену по кадрам тикера. */
 @injectable()
@@ -36,10 +37,11 @@ export class StageHost {
     const context = canvas.getContext('webgl2', { alpha: false, antialias: true })
     if (!context) return false
 
+    installToneMapping()
     this.renderer = new WebGLRenderer({ canvas, context })
     this.renderer.outputColorSpace = SRGBColorSpace
     // Сжимает только яркое: светлая маска не выгорает. Точный цвет держат материалы с `toneMapped = false`
-    this.renderer.toneMapping = NeutralToneMapping
+    this.renderer.toneMapping = CustomToneMapping
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
     this.reflections = new ReflectionBaker(this.renderer)

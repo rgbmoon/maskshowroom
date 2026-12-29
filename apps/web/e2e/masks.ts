@@ -92,6 +92,14 @@ export const createWhiteMask = (): Mask => ({
   glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.9, 0.9, 0.9], roughness: 0.5 }),
 })
 
+/** Тёмная матовая личина: ярких бликов на ней нет, и сжимать нечего. */
+export const createDarkMask = (): Mask => ({
+  ...createLacquerMask(oklchToHex({ l: 0.48, c: 0.07, h: 150 })),
+  id: idOf(8),
+  title: 'Dark',
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.02, 0.05, 0.03], roughness: 0.6 }),
+})
+
 /** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
 export const serveMasks = async (page: Page, masks: Mask[]) => {
   const requests: { showrooms: string[]; models: string[] } = { showrooms: [], models: [] }

@@ -5,7 +5,7 @@ import { contrastRatio, hexToOklch, oklchToHex } from '#src/utils/oklch'
 import { createPalette } from '#src/utils/palette'
 
 import { installGlProbe, waitFrames } from './gl-probe'
-import { createLacquerMask, createMasks, createShellMask, createWhiteMask, serveMasks } from './masks'
+import { createDarkMask, createLacquerMask, createMasks, createShellMask, createWhiteMask, serveMasks } from './masks'
 import type { Mask } from './masks'
 import { capture } from './screen'
 import type { Picture } from './screen'
@@ -152,6 +152,31 @@ test('keeps the relief of a white mask', async ({ page }) => {
   expect(at(0.5) - at(0.02)).toBeGreaterThan(10)
 })
 
+test('leaves the colors of a dark mask as they are without the tone mapping', async ({ page, context }) => {
+  const mask = createDarkMask()
+  await serveMasks(page, [mask])
+  await page.goto('/')
+  await show(page, mask)
+
+  // Вторая страница рисует то же самое, но тональная кривая в её шейдерах возвращает цвет без изменений
+  const plain = await context.newPage()
+  await plain.addInitScript(() => {
+    const { prototype } = WebGL2RenderingContext
+    const shaderSource = Reflect.get<WebGL2RenderingContext, 'shaderSource'>(prototype, 'shaderSource')
+    prototype.shaderSource = function (shader, source) {
+      const replaced = source.replace(/return \w+ToneMapping\( color \);/, 'return color;')
+      if (replaced !== source) document.documentElement.dataset.plain = 'true'
+      shaderSource.call(this, shader, replaced)
+    }
+  })
+  await serveMasks(plain, [mask])
+  await plain.goto('/')
+  await show(plain, mask)
+  await expect(plain.locator('html')).toHaveAttribute('data-plain', 'true')
+
+  expect(changedShare(await capture(plain), await capture(page), 2)).toBe(0)
+})
+
 test('keeps the text readable on the brightest spot of a dark wall', async ({ page }) => {
   // Самая светлая из тёмных стен и тон, у которого контраст с белым наименьший
   const mask = createLacquerMask(oklchToHex({ l: 0.5, c: 0.135, h: 150 }))
@@ -208,11 +233,12 @@ test('brings the room, the shadow and the reflections back after a lost context'
   await expect.poll(async () => changedShare(before, await capture(page))).toBeLessThan(0.0005)
 })
 
-/** Доля точек, которые заметно изменились. */
-const changedShare = (before: Picture, after: Picture): number => {
+/** Доля точек, у которых хотя бы один канал изменился больше чем на `tolerance`. */
+const changedShare = (before: Picture, after: Picture, tolerance = 4): number => {
   let changed = 0
   for (let i = 0; i < before.data.length; i += 4) {
-    if ([0, 1, 2].some((channel) => Math.abs(before.data[i + channel] - after.data[i + channel]) > 4)) changed += 1
+    if ([0, 1, 2].some((channel) => Math.abs(before.data[i + channel] - after.data[i + channel]) > tolerance))
+      changed += 1
   }
   return changed / (before.data.length / 4)
 }
