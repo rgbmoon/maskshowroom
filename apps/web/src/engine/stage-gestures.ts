@@ -3,12 +3,13 @@ import { inject, injectable } from 'inversify'
 import { TOKENS } from '#src/tokens'
 
 import { DOUBLE_TAP, PINCH_SPREAD_MIN, RELEASE_WINDOW, TAP } from './constants'
-import type { GestureHandlers, GesturePoint, GestureWindow, TrackpadPinchEvent } from './types'
+import type { GestureHandlers, GesturePoint, GestureWindow, StagePointer, TrackpadPinchEvent } from './types'
 import { distanceBetween, wheelFactor } from './utils'
 
 /**
  * Жесты на сцене: перетаскивание, щипок, колесо и двойное нажатие. Слушает только хост канваса, указатель захватывает,
- * поэтому жест не обрывается за краем сцены. Третий палец и правая кнопка ничего не значат.
+ * поэтому жест не обрывается за краем сцены. Третий палец и правая кнопка ничего не значат. Только за курсором следит над
+ * всей страницей.
  */
 @injectable()
 export class StageGestures {
@@ -18,6 +19,8 @@ export class StageGestures {
   private handlers: GestureHandlers | null = null
   /** Указатели на сцене, не больше двух: где каждый был в последний раз. */
   private readonly pointers = new Map<number, GesturePoint>()
+  /** Сцену держит мышь, а не палец. */
+  private isMouse = false
   /** Недавний путь единственного пальца. */
   private trail: GesturePoint[] = []
   /** Где палец лёг, пока это ещё может быть нажатием. */
@@ -27,6 +30,10 @@ export class StageGestures {
   private throwAfter = 0
   /** Последний масштаб щипка на трекпаде в Safari; `null` — такого жеста сейчас нет. */
   private trackpadScale: number | null = null
+  private watching: AbortController | null = null
+  private onPointer: ((pointer: StagePointer) => void) | null = null
+  /** Курсор над страницей; `null` — мышь ушла или её нет. */
+  private cursor: Pick<GesturePoint, 'x' | 'y'> | null = null
 
   constructor(@inject(TOKENS.stageElement) element: HTMLElement, @inject(TOKENS.window) window: GestureWindow) {
     this.element = element
@@ -62,8 +69,48 @@ export class StageGestures {
     this.finishTrackpad()
     this.handlers = null
     this.pointers.clear()
+    this.reportPointer()
     this.press = null
     this.lastTap = null
+  }
+
+  /** Сообщает, куда показывает посетитель, при каждом изменении. Наблюдатель один, снимает его возвращённая функция. */
+  watchPointer(onPointer: (pointer: StagePointer) => void): () => void {
+    this.watching?.abort()
+    const watching = new AbortController()
+    const { signal } = watching
+    this.watching = watching
+    this.onPointer = onPointer
+    this.window.addEventListener('pointermove', this.onCursorMove, { signal })
+    this.window.addEventListener('pointerout', this.onCursorOut, { signal })
+    return () => {
+      watching.abort()
+      if (this.watching === watching) this.onPointer = null
+    }
+  }
+
+  private readonly onCursorMove = ({ pointerType, clientX, clientY }: PointerEvent): void => {
+    if (pointerType !== 'mouse') return
+    this.cursor = { x: clientX, y: clientY }
+    this.reportPointer()
+  }
+
+  /** Без `relatedTarget` курсор ушёл не на соседний элемент, а со страницы. */
+  private readonly onCursorOut = ({ pointerType, relatedTarget }: PointerEvent): void => {
+    if (pointerType !== 'mouse' || relatedTarget) return
+    this.cursor = null
+    this.reportPointer()
+  }
+
+  private reportPointer(): void {
+    if (!this.onPointer) return
+    const [finger] = this.pointers.values()
+    const isHeld = finger !== undefined
+    const isTouch = isHeld && !this.isMouse
+    // Два пальца заняты масштабом и никуда не показывают
+    const place = isTouch ? (this.pointers.size === 1 ? finger : null) : this.cursor
+    const { left, top } = this.element.getBoundingClientRect()
+    this.onPointer({ point: place && { x: place.x - left, y: place.y - top }, isTouch, isHeld })
   }
 
   private readonly onDown = (event: PointerEvent): void => {
@@ -73,6 +120,8 @@ export class StageGestures {
     this.element.setPointerCapture(event.pointerId)
     const point = pointOf(event)
     this.pointers.set(event.pointerId, point)
+    this.isMouse = event.pointerType === 'mouse'
+    this.reportPointer()
     if (this.pointers.size === 2) {
       this.press = null
       return
@@ -152,6 +201,8 @@ export class StageGestures {
 
     const spread = this.spread()
     this.pointers.set(event.pointerId, point)
+    // О мыши сообщит само окно
+    if (!this.isMouse) this.reportPointer()
     if (this.pointers.size === 2) {
       this.handlers?.onPinch(this.spread() / spread)
       return
@@ -167,6 +218,7 @@ export class StageGestures {
     const point = this.pointers.get(id)
     if (!point) return
     this.pointers.delete(id)
+    this.reportPointer()
 
     const [left] = this.pointers.values()
     if (left) {

@@ -52,6 +52,16 @@ export type TickerWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimati
 /** Шаг анимации; `delta` — секунды с прошлого кадра. */
 export type FrameUpdate = (delta: number) => void
 
+/** Какие кадры нужны анимации. */
+export type FrameOptions = {
+  /** Сколько кадров в секунду хватает. Не задано — нужен каждый. */
+  readonly fps?: number
+  /** Самый длинный шаг, секунды. Не задан — `FRAME_DELTA_MAX`. */
+  readonly deltaMax?: number
+  /** Шагает после остальных: ей нужен их итог в этом же кадре. */
+  readonly isLast?: boolean
+}
+
 /** Что делает посетитель на сцене. Расстояния — CSS-пиксели, время — секунды. */
 export type GestureHandlers = {
   /** Палец или кнопка мыши легли на сцену. */
@@ -66,6 +76,21 @@ export type GestureHandlers = {
   /** Колесо или щипок на трекпаде: приблизить в `factor` раз. Конца у этого жеста нет. */
   onWheel: (factor: number) => void
   onDoubleTap: () => void
+}
+
+/** Точка сцены, CSS-пиксели от её левого верхнего угла. */
+export type StagePoint = {
+  readonly x: number
+  readonly y: number
+}
+
+/** Чем посетитель показывает на сцену. */
+export type StagePointer = {
+  /** Курсор над любым местом страницы или единственный палец на сцене; `null` — показывать нечем. */
+  readonly point: StagePoint | null
+  readonly isTouch: boolean
+  /** Сцену держат пальцем или кнопкой мыши. */
+  readonly isHeld: boolean
 }
 
 /** Точка экрана и время события, мс. */

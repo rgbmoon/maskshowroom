@@ -21,12 +21,20 @@ const createEvent = (type: string, { time, ...fields }: EventFields): Event => {
   return event
 }
 
+/** Отступ сцены от левого края страницы. */
+export const STAGE_LEFT = 20
+
 /** Хост канваса без браузера. */
 class FakeElement extends EventTarget {
   readonly captured: number[] = []
 
   setPointerCapture(id: number): void {
     this.captured.push(id)
+  }
+
+  /** Сцена не всегда стоит в углу страницы. */
+  getBoundingClientRect() {
+    return { left: STAGE_LEFT, top: 0 }
   }
 }
 
@@ -50,8 +58,22 @@ export const createHands = () => {
       ...fields,
     })
     element.dispatchEvent(event)
+    // В браузере событие всплывает до окна
+    if (type === 'pointermove') window.dispatchEvent(event)
     return event
   }
+  /** Мышь над страницей, кнопка не нажата. */
+  const hover = (type: string, x: number, y: number, fields = {}) =>
+    window.dispatchEvent(
+      createEvent(type, {
+        time: clock.time,
+        pointerType: 'mouse',
+        clientX: x,
+        clientY: y,
+        relatedTarget: null,
+        ...fields,
+      })
+    )
 
   return {
     element: element as unknown as HTMLElement,
@@ -68,6 +90,9 @@ export const createHands = () => {
       places.set(id, { x, y })
       return send('pointermove', id, fields)
     },
+    hover: (x: number, y: number) => hover('pointermove', x, y),
+    /** Курсор ушёл на другой элемент или, без него, со страницы. */
+    leave: (relatedTarget: object | null = null) => hover('pointerout', 0, 0, { relatedTarget }),
     up: (id = 1) => send('pointerup', id, { buttons: 0 }),
     wheel: (deltaY: number, fields = {}) => {
       const event = createEvent('wheel', { time: clock.time, deltaY, deltaMode: 0, ctrlKey: false, ...fields })
@@ -89,7 +114,7 @@ const MASK: MaskContent = SHOWROOM_FIXTURE
 export const createViewStage = ({ width = 1440, height = 900, isMaskShown = true, isReduced = false } = {}) => {
   const hands = createHands()
   const { clock } = hands
-  const motion = { matches: isReduced }
+  const motion = Object.assign(new EventTarget(), { matches: isReduced })
 
   let next: ((time: number) => void) | null = null
   const window = {
@@ -101,7 +126,8 @@ export const createViewStage = ({ width = 1440, height = 900, isMaskShown = true
     cancelAnimationFrame: () => {
       next = null
     },
-    matchMedia: (query: string) => (query.includes('reduced-motion') ? motion : { matches: false }) as MediaQueryList,
+    matchMedia: (query: string) =>
+      (query.includes('reduced-motion') ? motion : { matches: false }) as unknown as MediaQueryList,
   }
   const ticker = new Ticker(window)
   const mask = observable<{ shown: MaskContent | null }>({ shown: isMaskShown ? MASK : null }, {}, { deep: false })
@@ -141,6 +167,10 @@ export const createViewStage = ({ width = 1440, height = 900, isMaskShown = true
   return {
     ...hands,
     motion,
+    page: window,
+    ticker,
+    mask,
+    gestures,
     store,
     light,
     controller,
@@ -153,6 +183,16 @@ export const createViewStage = ({ width = 1440, height = 900, isMaskShown = true
     tilt: () => -camera.rotation.x,
     /** Высота кадра у лица, метры. */
     frameHeight: () => 2 / (project(0, 0.01).y - project(0, -0.01).y) / 50,
+    /** Переключает `prefers-reduced-motion` в настройках системы. */
+    reduceMotion: (matches: boolean) => {
+      motion.matches = matches
+      motion.dispatchEvent(new Event('change'))
+    },
+    /** Прячет вкладку или показывает снова. */
+    hidePage: (hidden: boolean) => {
+      window.document.hidden = hidden
+      window.document.dispatchEvent(new Event('visibilitychange'))
+    },
     show: (isShown: boolean) => runInAction(() => (mask.shown = isShown ? { ...MASK } : null)),
   }
 }

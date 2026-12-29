@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { StageGestures } from '#src/engine/stage-gestures'
 
-import { createHands } from './fixtures/view-stage'
+import { STAGE_LEFT, createHands } from './fixtures/view-stage'
 
 const setup = () => {
   const hands = createHands()
@@ -239,6 +239,67 @@ describe('StageGestures', () => {
 
     expect(hands.onPinch.mock.calls).toEqual([[2]])
     expect(hands.onPinchEnd).toHaveBeenCalledOnce()
+  })
+
+  it('reports the cursor over the whole page and forgets it when it leaves', () => {
+    const { gestures, hover, leave } = setup()
+    const onPointer = vi.fn()
+    const stop = gestures.watchPointer(onPointer)
+
+    hover(500, 700)
+    expect(onPointer).toHaveBeenLastCalledWith({
+      point: { x: 500 - STAGE_LEFT, y: 700 },
+      isTouch: false,
+      isHeld: false,
+    })
+    onPointer.mockClear()
+    // Перешёл с одного элемента на другой
+    leave({})
+    expect(onPointer).not.toHaveBeenCalled()
+    leave()
+    expect(onPointer).toHaveBeenLastCalledWith({ point: null, isTouch: false, isHeld: false })
+
+    onPointer.mockClear()
+    stop()
+    hover(100, 100)
+    expect(onPointer).not.toHaveBeenCalled()
+  })
+
+  it('reports the only finger while it is on the stage', () => {
+    const { gestures, down, move, up } = setup()
+    const onPointer = vi.fn()
+    gestures.watchPointer(onPointer)
+    const touch = (x: number) => ({ point: { x: x - STAGE_LEFT, y: 100 }, isTouch: true, isHeld: true })
+
+    // Палец листает страницу мимо сцены
+    move(300, 100)
+    expect(onPointer).not.toHaveBeenCalled()
+
+    down(100, 100, 1)
+    expect(onPointer).toHaveBeenLastCalledWith(touch(100))
+    move(150, 100, 1)
+    expect(onPointer).toHaveBeenLastCalledWith(touch(150))
+    down(300, 100, 2)
+    expect(onPointer).toHaveBeenLastCalledWith({ point: null, isTouch: true, isHeld: true })
+    up(1)
+    expect(onPointer).toHaveBeenLastCalledWith(touch(300))
+    up(2)
+    expect(onPointer).toHaveBeenLastCalledWith({ point: null, isTouch: false, isHeld: false })
+  })
+
+  it('keeps the cursor of a mouse that holds the stage and lets it go when stopped', () => {
+    const { gestures, down, move } = setup()
+    const onPointer = vi.fn()
+    gestures.watchPointer(onPointer)
+    const mouse = { pointerType: 'mouse' }
+
+    down(100, 100, 1, mouse)
+    move(200, 100, 1, mouse)
+    const point = { x: 200 - STAGE_LEFT, y: 100 }
+    expect(onPointer).toHaveBeenLastCalledWith({ point, isTouch: false, isHeld: true })
+
+    gestures.stop()
+    expect(onPointer).toHaveBeenLastCalledWith({ point, isTouch: false, isHeld: false })
   })
 
   it('forgets the gesture and leaves the page alone when stopped', () => {

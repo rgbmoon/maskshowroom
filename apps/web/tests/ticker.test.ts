@@ -87,6 +87,68 @@ describe('Ticker', () => {
     expect(window.frame()).toBe(false)
   })
 
+  it('gives rare frames to an animation that asks for them, on time and with the whole gap', () => {
+    const { window, ticker, render } = createTicker()
+    const deltas: number[] = []
+    ticker.add((delta) => deltas.push(delta), { fps: 30 })
+
+    // Экран на 60 Гц, и кадры приходят чуть неровно
+    for (let i = 0; i <= 60; i++) window.frame(1000 + (i * 1000) / 60 + (i % 3) - 1)
+
+    expect(render).toHaveBeenCalledTimes(31)
+    expect(deltas.slice(1).reduce((sum, delta) => sum + delta, 0)).toBeCloseTo(1, 2)
+  })
+
+  it('follows the most demanding animation and draws a requested frame at once', () => {
+    const { window, ticker, render } = createTicker()
+    const [rare, usual] = [vi.fn(), vi.fn()]
+    ticker.add(rare, { fps: 30 })
+    window.frame(1000)
+    window.frame(1010)
+    expect(render).toHaveBeenCalledTimes(1)
+
+    ticker.invalidate()
+    window.frame(1020)
+    expect(rare).toHaveBeenLastCalledWith(0.02)
+
+    const remove = ticker.add(usual)
+    for (const time of [1025, 1030, 1035]) window.frame(time)
+    expect(render).toHaveBeenCalledTimes(5)
+    remove()
+    window.frame(1040)
+    expect(render).toHaveBeenCalledTimes(5)
+
+    // Та же функция не шагает дважды, меняется только частота
+    ticker.add(rare)
+    rare.mockClear()
+    window.frame(1045)
+    expect(rare).toHaveBeenCalledOnce()
+  })
+
+  it('lets an animation take a longer step after a hang', () => {
+    const { window, ticker } = createTicker()
+    const [usual, patient] = [vi.fn(), vi.fn()]
+    ticker.add(usual)
+    ticker.add(patient, { deltaMax: 0.4 })
+    window.frame(1000)
+
+    window.frame(1300)
+
+    expect(usual).toHaveBeenLastCalledWith(FRAME_DELTA_MAX)
+    expect(patient).toHaveBeenLastCalledWith(0.3)
+  })
+
+  it('steps the last animation after the others, in whatever order they came', () => {
+    const { window, ticker } = createTicker()
+    const order: string[] = []
+    ticker.add(() => order.push('body'), { isLast: true })
+    ticker.add(() => order.push('camera'))
+
+    window.frame(1000)
+
+    expect(order).toEqual(['camera', 'body'])
+  })
+
   it('starts an animation from the previous frame when it has just been drawn', () => {
     const { window, ticker } = createTicker()
     ticker.invalidate()

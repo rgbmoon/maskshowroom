@@ -2,14 +2,17 @@ import { inject, injectable } from 'inversify'
 
 import { TOKENS } from '#src/tokens'
 
-import { FRAME_DELTA_MAX, FRAME_GAP_MAX } from './constants'
-import type { FrameUpdate, TickerWindow } from './types'
+import { FRAME_DELTA_MAX, FRAME_EARLY, FRAME_GAP_MAX } from './constants'
+import type { FrameOptions, FrameUpdate, TickerWindow } from './types'
 
-/** Кадры сцены: идут, пока есть анимация или запрошена перерисовка. На скрытой вкладке стоят. */
+/**
+ * Кадры сцены: идут, пока есть анимация или запрошена перерисовка, и не чаще, чем нужно самой требовательной анимации.
+ * На скрытой вкладке стоят.
+ */
 @injectable()
 export class Ticker {
   private readonly window: TickerWindow
-  private readonly updates = new Set<FrameUpdate>()
+  private readonly updates = new Map<FrameUpdate, FrameOptions>()
   private render: (() => void) | null = null
   private frame: number | null = null
   private lastTime: number | null = null
@@ -40,9 +43,12 @@ export class Ticker {
     this.schedule()
   }
 
-  /** Добавляет анимацию: кадры идут подряд, пока её не снимет возвращённая функция. */
-  add(update: FrameUpdate): () => void {
-    this.updates.add(update)
+  /**
+   * Добавляет анимацию: кадры идут, пока её не снимет возвращённая функция. Повторный вызов с той же функцией меняет
+   * `options`. Кадр, который выдан ради другой анимации или `invalidate`, шагает все.
+   */
+  add(update: FrameUpdate, options: FrameOptions = {}): () => void {
+    this.updates.set(update, options)
     this.schedule()
     return () => {
       this.updates.delete(update)
@@ -62,10 +68,16 @@ export class Ticker {
   }
 
   private readonly onFrame = (time: number): void => {
-    const delta = this.deltaAt(time)
+    if (!this.isDue(time)) {
+      this.frame = null
+      this.schedule()
+      return
+    }
+    const gap = this.gapAt(time)
 
     try {
-      for (const update of this.updates) update(delta)
+      this.step(gap, false)
+      this.step(gap, true)
     } finally {
       // Не раньше: просьбу о кадре из шага анимации выполнит этот же кадр
       this.frame = null
@@ -79,10 +91,30 @@ export class Ticker {
     if (this.wasAnimating) this.schedule()
   }
 
-  /** Анимация, начатая сразу после другого кадра, идёт с него: движение за пальцем переходит в инерцию без остановки. */
-  private deltaAt(time: number): number {
+  private step(gap: number, isLast: boolean): void {
+    for (const [update, options] of this.updates) {
+      if ((options.isLast ?? false) === isLast) update(Math.min(gap, options.deltaMax ?? FRAME_DELTA_MAX))
+    }
+  }
+
+  /** Пора ли рисовать: редкие кадры ждут своего срока, а запрошенный через `invalidate` — нет. */
+  private isDue(time: number): boolean {
+    if (this.dirty || !this.wasAnimating || this.lastTime === null) return true
+    return time - this.lastTime >= 1000 / this.fps - FRAME_EARLY
+  }
+
+  /** Сколько кадров в секунду нужно всем анимациям вместе. */
+  private get fps(): number {
+    return Math.max(...[...this.updates.values()].map(({ fps = Infinity }) => fps))
+  }
+
+  /**
+   * Секунды с прошлого кадра. Анимация, начатая сразу после другого кадра, идёт с него: движение за пальцем переходит в
+   * инерцию без остановки.
+   */
+  private gapAt(time: number): number {
     const gap = this.lastTime === null ? Infinity : (time - this.lastTime) / 1000
-    return this.wasAnimating || gap <= FRAME_GAP_MAX ? Math.min(gap, FRAME_DELTA_MAX) : 0
+    return this.wasAnimating || gap <= FRAME_GAP_MAX ? gap : 0
   }
 
   private readonly onVisibilityChange = (): void => {
