@@ -111,7 +111,9 @@ test('moves along the row with the keyboard', async ({ page }) => {
   await page.goto('/')
   await showMask(page, green)
 
-  // Ряд — одна остановка: на выбранной маске, следующая уже «назад»
+  // После заголовка сцена, за ней ряд — одна остановка: на выбранной маске, следующая уже «назад»
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('group', { name: 'Figure wearing Green' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(maskButton(page, green.title)).toBeFocused()
   await page.keyboard.press('Tab')

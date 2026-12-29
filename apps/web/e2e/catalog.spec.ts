@@ -192,6 +192,104 @@ test('returns to the same place of the list and to the same tile', async ({ page
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
 })
 
+/** Записывает по порядку, как двигалась стена маски при переходах. */
+const recordMotions = (page: Page) =>
+  page.addInitScript(() => {
+    const motions: string[] = []
+    Object.assign(window, { motions })
+    let last: string | null = null
+    new MutationObserver(() => {
+      const motion = document.querySelector('[data-still]')?.getAttribute('data-motion') ?? null
+      if (motion !== null && motion !== last) motions.push(motion)
+      last = motion
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-motion'] })
+  })
+const motions = (page: Page) => page.evaluate(() => Reflect.get(window, 'motions') as string[])
+const still = (page: Page) => page.locator('[data-still]')
+/** Останавливает движение стены на этой доле: успеть за ним иначе нельзя. */
+const freeze = (page: Page, motion: string) =>
+  page.addStyleTag({ content: `[data-motion=${motion}] { animation-play-state: paused !important }` })
+
+test('opens the room out of the tile and folds it back', async ({ page }) => {
+  const masks = await createMasks(page)
+  await serveMasks(page, masks)
+  await recordMotions(page)
+  await page.goto('/')
+
+  await showMask(page, masks[1])
+  await expect(still(page)).toHaveCount(0)
+  await expect(tiles(page).filter({ hasText: 'Red' })).toHaveCount(0)
+  expect(await motions(page)).toEqual(['opening', 'leaving'])
+
+  await page.getByRole('link', { name: 'All masks' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(maskButton(page, 'Green')).toBeFocused()
+  await expect(still(page)).toHaveCount(0)
+  expect(await motions(page)).toEqual(['opening', 'leaving', 'covering', 'closing'])
+
+  // Кнопка браузера закрывать сцену не ждёт, но комната сжимается в ту же плитку
+  await showMask(page, masks[2])
+  await page.goBack()
+  await expect(maskButton(page, 'Blue')).toBeFocused()
+  await expect(still(page)).toHaveCount(0)
+  expect((await motions(page)).slice(4)).toEqual(['opening', 'leaving', 'closing'])
+})
+
+test('loads the mask while the room opens and turns back halfway', async ({ page }) => {
+  const [red, green] = await createMasks(page)
+  const { requests } = await serveMasks(page, [red, green])
+  await recordMotions(page)
+  await page.goto('/')
+  await freeze(page, 'opening')
+
+  await maskButton(page, red.title).click()
+  await expect(page).toHaveURL(`/masks/${red.id}`)
+  await expect.poll(() => requests.models).toEqual([red.title])
+  await expect(maskHeading(page, red.title)).toBeFocused()
+  await expect(still(page)).toHaveAttribute('data-motion', 'opening')
+  // Список под кругом ещё виден, но его уже нет ни для клавиатуры, ни для программы чтения с экрана
+  await expect(page.locator('[inert][aria-hidden=true] main')).toBeVisible()
+
+  await page.getByRole('link', { name: 'All masks' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(maskButton(page, red.title)).toBeFocused()
+  await expect(still(page)).toHaveCount(0)
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  expect(await motions(page)).toEqual(['opening', 'closing'])
+
+  // Прерванный переход не мешает следующему
+  await maskButton(page, green.title).click()
+  await expect(page).toHaveURL(`/masks/${green.id}`)
+  await expect(still(page)).toHaveAttribute('data-motion', 'opening')
+})
+
+test('opens a mask in a new tab without moving the list', async ({ page, context }) => {
+  const [red, green] = await createMasks(page)
+  await serveMasks(page, [red, green])
+  await recordMotions(page)
+  await page.goto('/')
+
+  const opened = context.waitForEvent('page')
+  await maskButton(page, green.title).click({ modifiers: ['ControlOrMeta'] })
+  await expect(await opened).toHaveURL(`/masks/${green.id}`)
+  await expect(page).toHaveURL('/')
+  await expect(tiles(page)).toHaveCount(2)
+  expect(await motions(page)).toEqual([])
+})
+
+test('changes pages at once when the visitor asks for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const masks = await createMasks(page)
+  await serveMasks(page, masks)
+  await recordMotions(page)
+  await page.goto('/')
+
+  await showMask(page, masks[0])
+  await page.getByRole('link', { name: 'All masks' }).click()
+  await expect(maskButton(page, 'Red')).toBeFocused()
+  expect(await motions(page)).toEqual([])
+})
+
 test('opens the terms of use and comes back', async ({ page }) => {
   await page.route('**/api/showrooms', (route) => route.fulfill({ json: SHOWROOM_LIST_FIXTURE }))
   await page.goto('/')

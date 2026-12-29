@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 
+import { TOUR_MEMORY } from '#src/stores/tour-constants'
 import { oklchToHex } from '#src/utils/oklch'
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
 import { MODEL_LINK_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
@@ -124,7 +125,8 @@ export const maskHeading = (page: Page, title: string): Locator =>
 
 /** Выбирает маску в списке или в ряду и ждёт, пока она появится на сцене. */
 export const showMask = async (page: Page, { title }: Mask): Promise<void> => {
-  // Маска уже открыта: у единственной нет ряда, и нажимать нечего
+  // Маска может быть уже открыта: у единственной нет ряда, и нажимать нечего. Что из двух, видно, когда список пришёл
+  await expect(maskHeading(page, title).or(maskButton(page, title)).first()).toBeVisible()
   if (!(await maskHeading(page, title).isVisible())) await maskButton(page, title).click()
   await expect(maskHeading(page, title)).toBeVisible()
   await expect(page.getByRole('status')).toHaveText(`${title} is ready.`)
@@ -134,8 +136,10 @@ export const expectMaskReady = async (page: Page): Promise<void> => {
   await expect(page.getByRole('status')).toHaveText(/ is ready\.$/)
 }
 
-/** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
-export const serveMasks = async (page: Page, masks: Mask[]) => {
+/** Подставной API. Ссылка на модель каждый раз новая, как у сервера. Тур по умолчанию уже пройден: он сам ведёт вид. */
+export const serveMasks = async (page: Page, masks: Mask[], { hasTour = false }: { hasTour?: boolean } = {}) => {
+  if (!hasTour) await page.addInitScript((key) => localStorage.setItem(key, '1'), TOUR_MEMORY.seen)
+
   const requests: { showrooms: string[]; models: string[] } = { showrooms: [], models: [] }
   const links = new Map<string, Mask>()
   const summaries = masks.map(({ id, title, roomColor, previewUrl = null, cutoutUrl = null }) => ({

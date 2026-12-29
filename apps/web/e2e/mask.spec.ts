@@ -42,7 +42,8 @@ test('shows the chosen mask whole, in its own colors, on any screen', async ({ p
       expect(area.top).toBeGreaterThan(0.02)
       expect(area.bottom).toBeLessThan(0.98)
       // Ширина кадра зависит от экрана, высота почти постоянна: по ней видно, что маска не потерялась
-      expect(area.bottom - area.top).toBeGreaterThan(0.17)
+      // Снизу до пятой части экрана занимают ряд и кнопки: маска стоит в том, что осталось
+      expect(area.bottom - area.top).toBeGreaterThan(0.15)
     }
   }
   expect(await isOnScreen(page, red)).toBe(false)
