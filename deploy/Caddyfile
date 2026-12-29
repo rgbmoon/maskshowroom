@@ -1,0 +1,22 @@
+# Прокси перед сайтом: сам получает и продлевает сертификат, HTTP перенаправляет на HTTPS.
+# Присланным X-Forwarded-* он не верит и ставит свои: на этом держатся лимит запросов по адресу и cookie входа.
+# Поэтому `trusted_proxies` здесь нет. Ставить перед ним ещё один прокси нельзя: см. второй режим в README.md.
+{
+	admin off
+
+	# В логах не должно быть адресов посетителей и заголовков запросов
+	log {
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			wrap json
+		}
+	}
+}
+
+{$SITE_ADDRESS} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:8080
+}

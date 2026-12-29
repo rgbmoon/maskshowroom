@@ -33,6 +33,9 @@ ROADMAP.md
 *.bak
 *.sql.gz
 
+# Резервные копии сервера
+/backups/
+
 # Сборка и отчёты
 node_modules
 dist

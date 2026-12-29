@@ -1,0 +1,160 @@
+# Сервер: docker compose -f compose.yaml -f compose.prod.yaml up -d
+# Чтобы не писать файлы каждый раз, на сервере задаём COMPOSE_FILE в .env — см. README.md.
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  # Без ротации журналы Docker растут, пока не кончится место
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+# Копия и восстановление запускаются руками или по расписанию: `docker compose run --rm backup`
+x-maintenance: &maintenance
+  <<: *hardened
+  profiles: [maintenance]
+  image: postgres:18-alpine
+  # Каталог копий и файлы моделей принадлежат разным пользователям: читать и отдавать их владельцам может только root
+  user: root
+  cap_add: [DAC_OVERRIDE, CHOWN]
+  environment: &maintenance-environment
+    PGHOST: db
+    PGUSER: maskshowroom
+    PGDATABASE: maskshowroom
+    PGPASSWORD: ${POSTGRES_PASSWORD}
+    DATA_DIR: /data
+    BACKUP_DIR: /backups
+  tmpfs: [/tmp]
+  networks: [data]
+  # restore.sh ищет в сети запущенный API. Когда его нет, ответа пришлось бы ждать по 10 секунд
+  dns_opt: ['timeout:1', 'attempts:1']
+  depends_on:
+    db:
+      condition: service_healthy
+  init: true
+  mem_limit: 256m
+  restart: 'no'
+
+services:
+  # Compose умеет требовать переменную, но не сравнивать её с примером. База без этой проверки не запустится
+  check-env:
+    <<: *hardened
+    image: postgres:18-alpine
+    user: postgres
+    entrypoint: ['sh', '/deploy/check-env.sh']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте пароль базы в .env, см. .env.example}
+      SESSION_SECRET: ${SESSION_SECRET:?задайте секрет сессий в .env, см. .env.example}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+    volumes:
+      - ./deploy:/deploy:ro
+    network_mode: none
+    mem_limit: 32m
+    restart: 'no'
+
+  db:
+    <<: *hardened
+    # Том с данными сразу принадлежит postgres, поэтому права root для запуска не нужны
+    user: postgres
+    tmpfs:
+      - /tmp
+      - /run/postgresql:uid=70,gid=70,mode=0775
+    depends_on:
+      check-env:
+        condition: service_completed_successfully
+    networks: [data]
+    mem_limit: 384m
+
+  migrate:
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [data]
+    mem_limit: 256m
+
+  api:
+    <<: *hardened
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET}
+      # Текстуры сжимаются в несколько потоков, и каждый держал бы свой запас памяти: с этим ограничением обработка
+      # занимает её заметно меньше
+      MALLOC_ARENA_MAX: 2
+    tmpfs: [/tmp]
+    # Обе сети без выхода наружу: API сам ни к кому не обращается
+    networks: [data, site]
+    # Обычная обработка большой маски сюда помещается. Самой тяжёлой, 90 МБ с двенадцатью текстурами 4096 × 4096, нужна
+    # ещё подкачка: Docker разрешает её столько же. Не хватит и её — остановится и сам запустится снова только API
+    mem_limit: 1400m
+    # Если память кончится на всём сервере, первым остановится API, а не база
+    oom_score_adj: 500
+
+  web:
+    <<: *hardened
+    # Только для этой машины: порт нужен, когда HTTPS даёт внешний сервис. Наружу его не открываем: контейнер верит
+    # заголовкам X-Forwarded-*, которые пришли из частной сети
+    ports:
+      - 127.0.0.1:${WEB_PORT:-8090}:8080
+    # Программа Caddy собрана с этим правом и без него не запускается, хотя порт 8080 его не требует
+    cap_add: [NET_BIND_SERVICE]
+    tmpfs:
+      - /config:uid=1000,gid=1000
+      - /data:uid=1000,gid=1000
+    networks: [site, edge]
+    mem_limit: 128m
+
+  # HTTPS своими силами. Без SITE_ADDRESS число контейнеров — ноль, и сервис не запускается
+  proxy:
+    <<: *hardened
+    image: caddy:2-alpine
+    scale: 0${SITE_ADDRESS:+1}
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      # Каталог, а не файл: git заменяет файл новым, и контейнер продолжал бы видеть старый
+      - ./deploy:/etc/caddy:ro
+      # Сертификаты: без тома каждый новый контейнер просил бы их заново, а выдают их ограниченное число раз
+      - proxy-data:/data
+    tmpfs: [/config]
+    networks: [edge]
+    depends_on: [web]
+    mem_limit: 128m
+    restart: unless-stopped
+
+  backup:
+    <<: *maintenance
+    entrypoint: ['sh', '/tools/backup.sh']
+    environment:
+      <<: *maintenance-environment
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./tools:/tools:ro
+      - model-files:/data:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+
+  restore:
+    <<: *maintenance
+    entrypoint: ['sh', '/tools/restore.sh']
+    volumes:
+      - ./tools:/tools:ro
+      - model-files:/data
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+
+networks:
+  # База и те, кому она нужна
+  data:
+    internal: true
+  # Веб-контейнер и API
+  site:
+    internal: true
+  # Прокси и веб-контейнер. Единственная сеть с выходом наружу
+  edge:
+
+volumes:
+  proxy-data:
