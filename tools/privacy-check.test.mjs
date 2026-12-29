@@ -140,6 +140,31 @@ describe('privacy-check', { concurrency: 4 }, () => {
     assert.ok(!result.output.includes('cube.glb'), result.output)
   })
 
+  it('пропускает модели своей фигуры, но не модели рядом с ними', async () => {
+    const { check, git, write } = await createRepo()
+    const add = async (file) => {
+      await write(file, 'glTF')
+      await git('add', '-f', file)
+    }
+
+    await add('apps/web/src/assets/figure/figure.glb')
+    assertClean(await check(['--staged']))
+
+    const outside = [
+      'apps/web/src/assets/mask.glb',
+      'apps/web/src/assets/figure/masks/mask.glb',
+      'apps/web/src/assets/figure/figure.blend',
+      'design/apps/web/src/assets/figure/mask.glb',
+    ]
+    for (const file of outside) await add(file)
+
+    const result = await check(['--staged'])
+
+    assertFound(result, 'model-file')
+    for (const file of outside) assert.ok(result.output.includes(file), result.output)
+    assert.ok(!result.output.includes('figure/figure.glb'), result.output)
+  })
+
   it('проверяет имена файлов, метаданные бинарных файлов и EXIF', async () => {
     const { check, write } = await createRepo()
 
