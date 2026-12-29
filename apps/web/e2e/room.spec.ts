@@ -38,6 +38,17 @@ const pixelAt = ({ width, height, data }: Picture, x: number, y: number) => {
   return [...data.subarray(start, start + 3)]
 }
 
+/** Щёки и подбородок ниже прорезей глаз: доли экрана 1440×900 на близком плане, когда внизу стоит ряд масок. */
+const CHEEKS = { left: 0.529, right: 0.613, top: 0.312, bottom: 0.405 }
+
+const cheeksOf = (picture: Picture): number[][] => {
+  const colors: number[][] = []
+  for (let y = CHEEKS.top; y < CHEEKS.bottom; y += 0.002) {
+    for (let x = CHEEKS.left; x < CHEEKS.right; x += 0.002) colors.push(pixelAt(picture, x, y))
+  }
+  return colors
+}
+
 const toHex = (color: number[]) =>
   `#${color.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
 
@@ -149,16 +160,12 @@ for (const mask of [createLacquerMask(), createShellMask()]) {
 test('keeps the relief of a white mask', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const mask = createWhiteMask()
-  await serveMasks(page, [mask])
+  // Вторая маска нужна ряду: с ним маска стоит там, где её щёки ждёт CHEEKS
+  await serveMasks(page, [mask, createDarkMask()])
   await page.goto('/')
   await show(page, mask)
 
-  // Нос и щёки, ниже прорезей глаз
-  const picture = await capture(page)
-  const levels: number[] = []
-  for (let y = 0.37; y < 0.48; y += 0.001) {
-    for (let x = 0.515; x < 0.625; x += 0.001) levels.push(Math.min(...pixelAt(picture, x, y)))
-  }
+  const levels = cheeksOf(await capture(page)).map((color) => Math.min(...color))
   levels.sort((a, b) => a - b)
 
   const white = levels.filter((level) => level === 255).length / levels.length
@@ -194,12 +201,7 @@ test('keeps the color of a bright mask under the light of the room and clips no 
 
   for (const { mask, material } of masks) {
     await show(page, mask)
-    // Щёки и подбородок на свету, ниже прорезей глаз
-    const picture = await capture(page)
-    const colors: number[][] = []
-    for (let y = 0.37; y < 0.49; y += 0.003) {
-      for (let x = 0.52; x < 0.62; x += 0.003) colors.push(pixelAt(picture, x, y))
-    }
+    const colors = cheeksOf(await capture(page))
     const tones = colors.map((color) => hexToOklch(toHex(color)))
     const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]
     const shift = middle(tones.map(({ h }) => ((h - material.h + 540) % 360) - 180))
