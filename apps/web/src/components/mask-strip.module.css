@@ -1,0 +1,172 @@
+/* Место ряда и размеры ячейки задаёт страница: --cell, --picture, --row */
+.strip {
+  --before: 0px;
+  --after: 0px;
+  --toward: 90deg;
+  position: absolute;
+  right: 446px;
+  bottom: 0;
+  left: 150px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  padding-bottom: var(--safe-bottom);
+  scroll-padding: 28px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  mask: linear-gradient(var(--toward), transparent, #000 var(--before) calc(100% - var(--after)), transparent);
+}
+
+.strip[data-more-before] {
+  --before: 28px;
+}
+
+.strip[data-more-after] {
+  --after: 28px;
+}
+
+.strip ul {
+  display: flex;
+  width: max-content;
+  margin-inline: auto;
+}
+
+.link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--cell);
+  height: var(--row);
+  padding-top: 6px;
+  color: var(--text);
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: -4px;
+}
+
+.image,
+.blank {
+  width: var(--picture);
+  height: var(--picture);
+  flex: none;
+  object-fit: contain;
+  transition:
+    translate 0.25s var(--ease-out),
+    scale 0.25s var(--ease-out);
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+}
+
+.blank svg {
+  width: 74%;
+  aspect-ratio: 236 / 44.6;
+}
+
+.link[aria-current] :is(.image, .blank) {
+  translate: 0 -2px;
+  scale: 1.08;
+}
+
+@media (hover: hover) {
+  .link:hover :is(.image, .blank) {
+    translate: 0 -5px;
+  }
+}
+
+.name {
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0 5px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Черта под выбранной; при загрузке по бледной черте растёт яркая */
+.line {
+  width: 30px;
+  height: 3px;
+  flex: none;
+  margin-top: 4px;
+}
+
+.link[aria-current] .line {
+  background: currentColor;
+}
+
+.link[data-loading] .line {
+  background:
+    linear-gradient(currentColor, currentColor) 0 100% / calc(var(--progress) * 100%) 100% no-repeat,
+    color-mix(in oklch, currentColor 30%, transparent);
+}
+
+/* Узкий десктоп, планшет и телефон: ряд стоит над панелью */
+@media (width < 1280px), (pointer: coarse) and (width <= 1400px) {
+  .strip {
+    right: 0;
+    bottom: var(--low);
+    left: 0;
+    padding-bottom: 0;
+  }
+}
+
+@media (width < 600px) {
+  .name {
+    font-size: 12px;
+  }
+}
+
+/* Телефон боком: столбик у левого края, без имён, черта сбоку */
+@media (height <= 500px) and (orientation: landscape) {
+  .strip {
+    --toward: 180deg;
+    top: 52px;
+    right: auto;
+    bottom: 0;
+    width: calc(78px + var(--safe-left));
+    overflow: hidden auto;
+    padding: 0 0 var(--safe-bottom) var(--safe-left);
+    touch-action: pan-y;
+  }
+
+  .strip ul {
+    flex-direction: column;
+  }
+
+  .link {
+    position: relative;
+    height: 72px;
+    padding: 5px 0 5px 6px;
+  }
+
+  .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .line {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    width: 4px;
+    height: 44px;
+    margin: 0;
+  }
+
+  .link[data-loading] .line {
+    background:
+      linear-gradient(currentColor, currentColor) 0 100% / 100% calc(var(--progress) * 100%) no-repeat,
+      color-mix(in oklch, currentColor 30%, transparent);
+  }
+}

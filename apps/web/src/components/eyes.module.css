@@ -1,0 +1,22 @@
+/* Веко сходится к линии между углами глаза: перекос делает её горизонтальной, сжатие идёт к ней */
+.eye {
+  --lid: 1;
+  fill: currentColor;
+  transform-box: view-box;
+  transform-origin: 0 7.5px;
+  transform: skewY(14.9deg) scaleY(var(--lid)) skewY(-14.9deg);
+}
+
+[data-state='wink'] g .eye {
+  --lid: 0.07;
+}
+
+[data-state='opening'] .eye {
+  animation: open 5s var(--ease-out);
+}
+
+@keyframes open {
+  from {
+    transform: skewY(14.9deg) scaleY(0.05) skewY(-14.9deg);
+  }
+}

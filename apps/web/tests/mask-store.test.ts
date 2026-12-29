@@ -153,6 +153,38 @@ describe('MaskStore', () => {
     expect(store.shown).toBeNull()
   })
 
+  it('remembers the mask that failed and takes the choice back to the one on screen', async () => {
+    const { store, calls } = await createLoading()
+    store.reportReady(A)
+    const selecting = store.select(B.id)
+    calls[1].reject(new Error('offline'))
+    await selecting
+    expect(store).toMatchObject({ status: MASK_STATUS.error, selectedId: B.id, shownId: A.id, failedId: B.id })
+
+    // Возврат ничего не загружает и об отказе не забывает
+    await store.select(A.id)
+    expect(calls).toHaveLength(2)
+    expect(store).toMatchObject({ status: MASK_STATUS.ready, selectedId: A.id, failedId: B.id })
+    expect(store.shown).toBe(A)
+
+    void store.retry()
+    expect(calls).toHaveLength(3)
+    expect(store).toMatchObject({ status: MASK_STATUS.loading, selectedId: B.id, failedId: null })
+  })
+
+  it('drops the next mask when the one on screen is chosen again', async () => {
+    const { store, calls } = await createLoading()
+    store.reportReady(A)
+    const selecting = store.select(B.id)
+    await store.select(A.id)
+
+    expect(calls[1].signal.aborted).toBe(true)
+    calls[1].resolve(B)
+    await selecting
+    expect(store).toMatchObject({ status: MASK_STATUS.ready, selectedId: A.id, showroom: null, failedId: null })
+    expect(store.shown).toBe(A)
+  })
+
   it('renews an expired link once per choice', async () => {
     const { store, calls } = await createLoading()
 
@@ -243,6 +275,6 @@ describe('MaskStore', () => {
     store.clear()
     store.reportReady(showroom)
 
-    expect(store).toMatchObject({ showroom: null, shown: null, fit: null, status: MASK_STATUS.idle })
+    expect(store).toMatchObject({ showroom: null, shown: null, shownId: null, fit: null, status: MASK_STATUS.idle })
   })
 })

@@ -111,7 +111,7 @@ test('paints the room in the tone of the mask on the screen', async ({ page }) =
   const before = await wallColor(page)
   answers.model = (route) => route.fulfill({ status: 500, body: '' })
   await maskButton(page, blue.title).click()
-  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  await expect(page.getByRole('alert')).toContainText(`${blue.title} didn’t load`)
   await waitFrames(page, 2)
   expect(await wallColor(page)).toBe(before)
 })

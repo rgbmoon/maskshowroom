@@ -9,6 +9,7 @@ import {
   expectMaskReady,
   fulfillModel,
   maskButton,
+  maskHeading,
   serveMasks,
   showMask,
 } from './masks'
@@ -53,7 +54,7 @@ test('keeps the previous mask after a file error and recovers on retry', async (
 
   answers.model = (route) => route.fulfill({ status: 500, body: '' })
   await maskButton(page, green.title).click()
-  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  await expect(page.getByRole('alert')).toContainText(`${green.title} didn’t load`)
   expect(await isOnScreen(page, red)).toBe(true)
 
   answers.model = fulfillModel
@@ -113,7 +114,7 @@ test('reports an error when the renewed link is refused too', async ({ page }) =
 
   await maskButton(page, red.title).click()
 
-  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  await expect(page.getByRole('alert')).toContainText(`${red.title} didn’t load`)
   expect(requests.models).toHaveLength(2)
 })
 
@@ -222,9 +223,10 @@ test('explains that there is no WebGL', async ({ page }) => {
   })
 
   await page.goto('/')
+  await maskButton(page, red.title).click()
 
-  await expect(page.getByRole('alert')).toContainText('does not support WebGL 2')
-  await expect(maskButton(page, red.title)).toBeDisabled()
+  await expect(page.getByRole('status')).toHaveText('3D is off in this browser.')
+  await expect(maskHeading(page, red.title)).toBeVisible()
   await expect(page.locator('canvas')).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -244,7 +246,7 @@ test('shows the list before three.js arrives and loads the mask chosen meanwhile
   // Событие load ждало бы и three.js
   await page.goto('/', { waitUntil: 'commit' })
   await maskButton(page, red.title).click()
-  await expect(page.getByRole('status')).toHaveText('Loading the mask…')
+  await expect(page.getByRole('status')).toHaveText(`Loading ${red.title}`)
   await expect(page.locator('canvas')).toHaveCount(0)
 
   release()
@@ -257,7 +259,8 @@ test('says when three.js did not load', async ({ page }) => {
   await page.route('**/assets/three-*.js', (route) => route.abort())
 
   await page.goto('/')
+  await maskButton(page, red.title).click()
 
-  await expect(page.getByRole('alert')).toContainText('Could not start the 3D view.')
-  await expect(maskButton(page, red.title)).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText('The 3D view didn’t load')
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
 })
