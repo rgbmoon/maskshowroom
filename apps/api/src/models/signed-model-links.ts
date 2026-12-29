@@ -8,7 +8,7 @@ import { DomainError } from '#src/domain-error'
 import type { ModelLink, ModelLinkQuery } from '@maskshowroom/contracts/models'
 
 import { CLOCK, LINK_KEY_INFO, LINK_STEP_MS } from './constants'
-import type { Clock, ModelLinks } from './types'
+import type { Clock, ModelFile, ModelLinks, ModelVersions } from './types'
 
 /** Выдаёт и проверяет временные ссылки: HMAC-SHA256 от хэша модели и срока. */
 @Injectable()
@@ -22,7 +22,7 @@ export class SignedModelLinks implements ModelLinks {
     this.now = now
   }
 
-  create({ sha256, sizeBytes }: { sha256: string; sizeBytes: number }): ModelLink {
+  create({ sha256, sizeBytes }: ModelFile): ModelLink {
     const expiresMs = (Math.floor(this.now() / LINK_STEP_MS) + 2) * LINK_STEP_MS
     const expires = expiresMs / 1000
 
@@ -30,6 +30,18 @@ export class SignedModelLinks implements ModelLinks {
       url: `/api/models/${sha256}?expires=${expires}&signature=${this.sign(sha256, expires)}`,
       expiresAt: new Date(expiresMs).toISOString(),
       sizeBytes,
+    }
+  }
+
+  createBoth({ lightSha256, lightSizeBytes, ...full }: ModelVersions): {
+    model: ModelLink
+    lightModel: ModelLink | null
+  } {
+    const hasLight = lightSha256 !== null && lightSizeBytes !== null
+
+    return {
+      model: this.create(full),
+      lightModel: hasLight ? this.create({ sha256: lightSha256, sizeBytes: lightSizeBytes }) : null,
     }
   }
 

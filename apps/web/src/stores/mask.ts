@@ -4,7 +4,7 @@ import { action, computed, makeObservable, observable, runInAction } from 'mobx'
 import { TOKENS } from '#src/tokens'
 
 import { MASK_STATUS, STAGE_STATUS } from './constants'
-import type { MaskContent, MaskFit, MaskSource, MaskStatus, StageStatus } from './types'
+import type { MaskContent, MaskFit, MaskShowroom, MaskSource, MaskStatus, StageStatus } from './types'
 
 /**
  * Выбранная маска. Стор получает её данные со ссылкой на модель, контроллер сцены грузит модель и отчитывается методами
@@ -29,11 +29,16 @@ export class MaskStore {
   @observable.ref fit: MaskFit | null = null
 
   private readonly source: MaskSource
+  private readonly isTouchDevice: boolean
   private request: AbortController | null = null
   private linkRenewed = false
 
-  constructor(@inject(TOKENS.showroomsApi) source: MaskSource) {
+  constructor(
+    @inject(TOKENS.showroomsApi) source: MaskSource,
+    @inject(TOKENS.isTouchDevice) isTouchDevice: boolean = false
+  ) {
     this.source = source
+    this.isTouchDevice = isTouchDevice
     makeObservable(this)
   }
 
@@ -158,7 +163,7 @@ export class MaskStore {
       const showroom = await this.source.get(id, request.signal)
       if (request.signal.aborted) return
       runInAction(() => {
-        this.showroom = showroom
+        this.showroom = this.isTouchDevice ? toLight(showroom) : showroom
       })
     } catch {
       // Причину посетителю не показываем: ему доступен только повтор
@@ -186,3 +191,7 @@ export class MaskStore {
     return this.showroom === showroom && this.status === MASK_STATUS.loading
   }
 }
+
+/** Телефону — лёгкая версия, если сервер её сделал: полную он может не потянуть. */
+const toLight = (showroom: MaskShowroom): MaskShowroom =>
+  showroom.lightModel ? { ...showroom, model: showroom.lightModel } : showroom

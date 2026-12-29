@@ -13,8 +13,8 @@ const EXTRAS = { extras: { note: MARKER, nested: { [MARKER]: [MARKER] } } }
 const NAMED = { name: MARKER, ...EXTRAS }
 
 /** Ставит метку везде, где формат разрешает имя, `extras` или свободный текст. */
-const createMarkedMask = async (): Promise<Uint8Array> => {
-  const mask = createMask({ cells: 2 })
+const createMarkedMask = async (cells: number): Promise<Uint8Array> => {
+  const mask = createMask({ cells })
   const jpeg = await createMarkedJpeg(MARKER, { pixel: (x, y) => [200, x * 8, y * 8] })
   const png = await sharp(await createPng({ pixel: () => [128, 128, 255] }))
     .withExif({ IFD0: { Copyright: MARKER } })
@@ -25,7 +25,7 @@ const createMarkedMask = async (): Promise<Uint8Array> => {
   const { json } = mask
   const [primitive] = json.meshes[0].primitives
   primitive.attributes[`_${MARKER}`] = primitive.attributes.POSITION
-  primitive.targets = [{ POSITION: mask.addAccessor(new Float32Array(27).fill(0.1), 'VEC3') }]
+  primitive.targets = [{ POSITION: mask.addAccessor(new Float32Array((cells + 1) ** 2 * 3).fill(0.1), 'VEC3') }]
 
   json.materials[0] = {
     ...texturedMaterial(mask.addTexture(jpeg, 'image/jpeg')),
@@ -73,25 +73,29 @@ const createMarkedMask = async (): Promise<Uint8Array> => {
 const countMarkers = (bytes: Uint8Array): number => Buffer.from(bytes).toString('latin1').split(MARKER).length - 1
 
 describe('следы автора', () => {
-  it('исчезают из JSON, двоичной части и текстур', async () => {
-    const source = await createMarkedMask()
+  it('исчезают из JSON, двоичной части и текстур и полной версии, и лёгкой', async () => {
+    const source = await createMarkedMask(180)
     // Без этого тест прошёл бы и на модели, куда метка не попала
     expect(countMarkers(source)).toBeGreaterThan(40)
 
-    const { glb } = await processModel(source)
-    const { json, bin } = unpackGlb(glb)
+    const { glb, light } = await processModel(source)
+    expect(light).not.toBeNull()
 
-    expect(countMarkers(glb)).toBe(0)
-    expect(json.asset).toEqual({ version: '2.0' })
-    expect(JSON.stringify(json)).not.toMatch(/"(name|extras|copyright|generator)"/)
+    for (const file of [glb, light!]) {
+      const { json, bin } = unpackGlb(file)
 
-    expect(json.images).toHaveLength(2)
-    for (const { bufferView } of json.images ?? []) {
-      const { byteOffset = 0, byteLength } = json.bufferViews![bufferView!]
-      const metadata = await sharp(bin.subarray(byteOffset, byteOffset + byteLength)).metadata()
+      expect(countMarkers(file)).toBe(0)
+      expect(json.asset).toEqual({ version: '2.0' })
+      expect(JSON.stringify(json)).not.toMatch(/"(name|extras|copyright|generator)"/)
 
-      expect(metadata).toMatchObject({ format: 'webp', hasProfile: false })
-      for (const key of ['exif', 'xmp', 'iptc', 'icc', 'comments']) expect(metadata).not.toHaveProperty(key)
+      expect(json.images).toHaveLength(2)
+      for (const { bufferView } of json.images ?? []) {
+        const { byteOffset = 0, byteLength } = json.bufferViews![bufferView!]
+        const metadata = await sharp(bin.subarray(byteOffset, byteOffset + byteLength)).metadata()
+
+        expect(metadata).toMatchObject({ format: 'webp', hasProfile: false })
+        for (const key of ['exif', 'xmp', 'iptc', 'icc', 'comments']) expect(metadata).not.toHaveProperty(key)
+      }
     }
   })
 

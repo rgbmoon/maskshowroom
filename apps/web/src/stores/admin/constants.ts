@@ -8,6 +8,9 @@ export const SESSION_STATUS = {
   failed: 'failed',
 } as const
 
+/** Какую версию маски показывает предпросмотр. */
+export const PREVIEW_VERSION = { desktop: 'desktop', phone: 'phone' } as const
+
 export const LOAD_STATUS = {
   loading: 'loading',
   ready: 'ready',

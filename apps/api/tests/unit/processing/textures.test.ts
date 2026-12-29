@@ -14,7 +14,7 @@ describe('compressTextures', () => {
     // Без картинки отказ приходит раньше, чем сожмётся любая другая: начаты ровно первые три
     textures[1].setImage(new Uint8Array()).setMimeType('image/damaged')
 
-    await expect(compressTextures(document)).rejects.toThrow()
+    await expect(compressTextures(document, { maxSide: 4096 })).rejects.toThrow()
     expect(textures.map((texture) => texture.getMimeType())).toEqual([
       'image/webp',
       'image/damaged',

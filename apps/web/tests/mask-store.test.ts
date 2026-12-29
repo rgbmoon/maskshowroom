@@ -18,19 +18,22 @@ const PREVIEW: MaskContent = {
 }
 
 /** Источник, ответы которого тест выдаёт сам и в любом порядке. Отмену он нарочно не замечает. */
-const createStore = () => {
+const createStore = ({ isTouchDevice = false } = {}) => {
   const calls: {
     id: string
     signal: AbortSignal
     resolve: (showroom: Showroom) => void
     reject: (error: Error) => void
   }[] = []
-  const store = new MaskStore({
-    get: (id, signal) =>
-      new Promise((resolve, reject) => {
-        calls.push({ id, signal, resolve, reject })
-      }),
-  })
+  const store = new MaskStore(
+    {
+      get: (id, signal) =>
+        new Promise((resolve, reject) => {
+          calls.push({ id, signal, resolve, reject })
+        }),
+    },
+    isTouchDevice
+  )
   return { store, calls }
 }
 
@@ -207,6 +210,29 @@ describe('MaskStore', () => {
     void store.reportExpired(again)
     expect(store.status).toBe(MASK_STATUS.loading)
     expect(calls).toHaveLength(4)
+  })
+
+  it('gives a phone the lighter copy, also with a renewed link', async () => {
+    const { store, calls } = createStore({ isTouchDevice: true })
+    const selecting = store.select(A.id)
+    calls[0].resolve(A)
+    await selecting
+    expect(store.showroom).toEqual({ ...A, model: A.lightModel })
+
+    const lightModel = { ...A.lightModel!, url: '/api/models/renewed' }
+    const renewing = store.reportExpired(store.showroom!)
+    calls[1].resolve({ ...A, lightModel })
+    await renewing
+    expect(store.showroom?.model).toBe(lightModel)
+  })
+
+  it('gives a phone the full mask when there is no lighter copy', async () => {
+    const { store, calls } = createStore({ isTouchDevice: true })
+    const selecting = store.select(A.id)
+    calls[0].resolve({ ...A, lightModel: null })
+    await selecting
+
+    expect(store.showroom?.model).toBe(A.model)
   })
 
   it.each([STAGE_STATUS.unsupported, STAGE_STATUS.failed])('loads nothing when the stage is %s', async (stage) => {

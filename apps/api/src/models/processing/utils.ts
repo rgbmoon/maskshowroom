@@ -1,4 +1,4 @@
-import type { Accessor, Primitive } from '@gltf-transform/core'
+import type { Accessor, Document, Node, Primitive } from '@gltf-transform/core'
 
 import { DomainError } from '#src/domain-error'
 
@@ -39,6 +39,21 @@ export const countTriangles = (mode: number, vertices: number): number => {
   if (mode === TRIANGLE_STRIP || mode === TRIANGLE_FAN) return Math.max(0, vertices - 2)
   return 0
 }
+
+/** Треугольники, которые рисует сцена: меш, показанный несколькими узлами, считается столько же раз. */
+export const countSceneTriangles = (document: Document): number =>
+  listSceneNodes(document)
+    .flatMap((node) => node.getMesh()?.listPrimitives() ?? [])
+    .reduce((total, primitive) => total + countPrimitiveTriangles(primitive), 0)
+
+export const listSceneNodes = (document: Document): Node[] => {
+  const nodes: Node[] = []
+  for (const scene of document.getRoot().listScenes()) scene.traverse((node) => nodes.push(node))
+  return nodes
+}
+
+export const countPrimitiveTriangles = (primitive: Primitive): number =>
+  countTriangles(primitive.getMode(), (primitive.getIndices() ?? primitive.getAttribute('POSITION'))?.getCount() ?? 0)
 
 /** Вызывает `visit` с номерами вершин каждого треугольника. Порядок обхода вершин не важен: нужны площадь и цвет. */
 export const forEachTriangle = (

@@ -2,6 +2,7 @@
 export const TOKENS = {
   window: Symbol('window'),
   fetch: Symbol('fetch'),
+  isTouchDevice: Symbol('isTouchDevice'),
   httpClient: Symbol('httpClient'),
   showroomsApi: Symbol('showroomsApi'),
   catalogStore: Symbol('catalogStore'),

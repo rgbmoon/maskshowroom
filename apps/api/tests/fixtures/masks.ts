@@ -8,6 +8,8 @@ export interface MaskPart {
   size?: number
   /** Сдвиг по X, чтобы части не совпадали. */
   offset?: number
+  /** Готовая форма вместо пластины. */
+  surface?: Surface
   material?: GLTF.IMaterial
   /** Цвет вершины по её номеру, линейный. */
   vertexColor?: (index: number) => readonly [number, number, number]
@@ -47,10 +49,26 @@ export const createSurface = (cells: number, size = 1, offset = 0): Surface => {
   return { position, normal, uv, indices }
 }
 
+/** Колючая пластина: и высота, и нормаль каждой вершины случайны на вид, поэтому лишних треугольников у неё нет. */
+export const createNoise = (cells: number): Surface => {
+  const surface = createSurface(cells)
+  const noiseAt = (i: number): number => Math.sin(43758 * Math.sin(13 * i))
+
+  for (let i = 0; i < surface.position.length; i += 3) {
+    const normal = [noiseAt(i), noiseAt(i + 1), 1]
+    surface.position[i + 2] += 0.02 * noiseAt(i + 2)
+    surface.normal.set(
+      normal.map((value) => value / Math.hypot(...normal)),
+      i
+    )
+  }
+  return surface
+}
+
 /** Добавляет в сцену часть маски: свой меш, узел и материал. */
 export const addPart = (builder: GlbBuilder, part: MaskPart = {}): void => {
   const { cells = 4, size, offset, material = {}, vertexColor } = part
-  const surface = createSurface(cells, size, offset)
+  const surface = part.surface ?? createSurface(cells, size, offset)
   const { json } = builder
   const vertices = surface.position.length / 3
 

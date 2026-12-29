@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { TITLE_MAX_LENGTH } from '#src/constants'
 import { idSchema, printableSchema } from '#src/ids'
-import { maskFitSchema, modelLinkSchema, roomColorSchema } from '#src/models'
+import { adminModelShape, maskFitSchema, modelLinkSchema, roomColorSchema } from '#src/models'
 
 const titleSchema = printableSchema.trim().min(1).max(TITLE_MAX_LENGTH)
 
@@ -25,7 +25,12 @@ export const showroomListSchema = z.object({ items: z.array(showroomSummarySchem
 export type ShowroomList = z.infer<typeof showroomListSchema>
 
 /** Ответ `GET /api/showrooms/:id`. */
-export const showroomSchema = showroomSummarySchema.extend({ model: modelLinkSchema, fit: maskFitSchema })
+export const showroomSchema = showroomSummarySchema.extend({
+  model: modelLinkSchema,
+  /** Версия для телефона. `null` — и телефону достаётся полная. */
+  lightModel: modelLinkSchema.nullable(),
+  fit: maskFitSchema,
+})
 export type Showroom = z.infer<typeof showroomSchema>
 
 /** Запись в списке админ-панели. */
@@ -42,7 +47,7 @@ export const adminShowroomListSchema = z.object({ items: z.array(adminShowroomSu
 export type AdminShowroomList = z.infer<typeof adminShowroomListSchema>
 
 /** Ответ `GET`, `PATCH /api/admin/showrooms/:id` и `POST /api/admin/showrooms`. */
-export const adminShowroomSchema = adminShowroomSummarySchema.extend({ model: modelLinkSchema, fit: maskFitSchema })
+export const adminShowroomSchema = adminShowroomSummarySchema.extend({ ...adminModelShape, fit: maskFitSchema })
 export type AdminShowroom = z.infer<typeof adminShowroomSchema>
 
 export const createShowroomRequestSchema = z.strictObject({

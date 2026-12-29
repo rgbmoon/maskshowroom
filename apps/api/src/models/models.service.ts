@@ -39,7 +39,7 @@ export class ModelsService {
 
   /**
    * Обрабатывает и сохраняет модель. Обработка занимает сотни мегабайт, поэтому идёт по одной, и место занимается ещё
-   * до чтения файла. Повторная загрузка возвращает прежнюю запись.
+   * до чтения файла. Повторная загрузка возвращает прежнюю запись и дополняет её тем, чего в ней не было.
    */
   async upload(read: () => Promise<Uint8Array>): Promise<UploadedModel> {
     if (this.isUploading) {
@@ -48,14 +48,23 @@ export class ModelsService {
 
     this.isUploading = true
     try {
-      const { glb, roomColor } = await processModel(await read())
+      const { glb, light, roomColor, report } = await processModel(await read())
       const model = await this.queue.run(async () => {
+        // Запись — после обоих файлов: сбой посередине оставит лишний файл, его уберёт уборка, но не запись без файла
         const sha256 = await this.modelFiles.save(glb)
+        const lightSha256 = light && (await this.modelFiles.save(light))
 
-        return this.repository.save({ sha256, sizeBytes: glb.byteLength, roomColor })
+        return this.repository.save({
+          sha256,
+          sizeBytes: glb.byteLength,
+          lightSha256,
+          lightSizeBytes: light && light.byteLength,
+          roomColor,
+          report,
+        })
       })
 
-      return { id: model.id, roomColor: model.roomColor, model: this.links.create(model) }
+      return { id: model.id, roomColor: model.roomColor, report: model.report, ...this.links.createBoth(model) }
     } finally {
       this.isUploading = false
     }

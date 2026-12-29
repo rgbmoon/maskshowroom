@@ -15,8 +15,8 @@ const ID = '33333333-3333-4333-8333-333333333333'
 const SHA256 = 'a'.repeat(64)
 
 describe('ModelsService', () => {
-  const create = (save: (model: NewModel) => Promise<unknown>) => {
-    const files = { save: async () => SHA256 } as unknown as ModelStorage
+  const create = (save: (model: NewModel) => Promise<unknown>, saveFile = async (_file: Uint8Array) => SHA256) => {
+    const files = { save: saveFile } as unknown as ModelStorage
 
     return new ModelsService(
       { save } as unknown as ModelsRepository,
@@ -56,5 +56,30 @@ describe('ModelsService', () => {
 
     isBroken = false
     await expect(service.upload(read)).resolves.toMatchObject({ id: ID })
+  })
+
+  it('запись появляется после обоих файлов, а без любого из них не появляется', async () => {
+    const read = async () => createMask({ cells: 180 }).build()
+    const log: string[] = []
+    let broken = 0
+    const service = create(
+      async (model) => {
+        log.push('record')
+        return { id: ID, ...model }
+      },
+      async () => {
+        log.push('file')
+        if (log.length === broken) throw new Error('disk is full')
+        return SHA256
+      }
+    )
+
+    await service.upload(read)
+    expect(log.splice(0)).toEqual(['file', 'file', 'record'])
+
+    for (broken of [1, 2]) {
+      await expect(service.upload(read)).rejects.toThrow('disk is full')
+      expect(log.splice(0)).toEqual(Array(broken).fill('file'))
+    }
   })
 })

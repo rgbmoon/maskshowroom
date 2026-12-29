@@ -6,6 +6,15 @@ export const TITLE_MAX_LENGTH = 120
 /** Предел загрузки: Cloudflare на бесплатном тарифе не пропускает запросы больше 100 МБ. */
 export const MODEL_MAX_BYTES = 90 * 1024 * 1024
 
+/** Наибольшая сторона текстуры в полной версии маски: большие сервер уменьшает. */
+export const MODEL_TEXTURE_MAX_SIDE = 4096
+
+/** Столько треугольников тянет слабый телефон. Маску тяжелее сервер облегчает до этого числа. */
+export const LIGHT_MAX_TRIANGLES = 60_000
+
+/** Наибольшая сторона текстуры в лёгкой версии. */
+export const LIGHT_TEXTURE_MAX_SIDE = 2048
+
 export const MODEL_CONTENT_TYPE = 'model/gltf-binary'
 
 /** Миниатюра — снимок сцены. JPEG, потому что WebP из канваса умеют кодировать не все браузеры. */

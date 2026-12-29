@@ -38,3 +38,42 @@ export const listTriangles = (document: Document): vec3[][] => {
 
   return triangles
 }
+
+/**
+ * Площади, обведённые краями поверхности, на плоскости XY: у личины это внешний край и прорези глаз. Разошедшийся шов
+ * или стык частей дал бы лишний край.
+ */
+export const listBorders = (document: Document): number[] => {
+  const keyOf = (point: vec3): string => point.map((value) => value.toFixed(5)).join()
+  const points = new Map<string, vec3>()
+  /** Рёбра без пары: у внутреннего ребра есть встречное. */
+  const edges = new Map<string, [string, string]>()
+
+  for (const triangle of listTriangles(document)) {
+    const keys = triangle.map((point) => {
+      const key = keyOf(point)
+      points.set(key, point)
+      return key
+    })
+    if (new Set(keys).size < 3) continue
+    keys.forEach((from, i) => {
+      const to = keys[(i + 1) % 3]
+      if (!edges.delete(`${to};${from}`)) edges.set(`${from};${to}`, [from, to])
+    })
+  }
+
+  const next = new Map(edges.values())
+  const areas: number[] = []
+  while (next.size > 0) {
+    const [start] = next.keys()
+    let area = 0
+    for (let from = start, to = next.get(from); to !== undefined; from = to, to = next.get(from)) {
+      const [[ax, ay], [bx, by]] = [points.get(from)!, points.get(to)!]
+      area += (ax * by - bx * ay) / 2
+      next.delete(from)
+    }
+    areas.push(Math.abs(area))
+  }
+
+  return areas.sort((a, b) => a - b)
+}

@@ -12,3 +12,10 @@ export const resolveNextPath = (next: string | null, origin: string): string => 
 
 export const loginPathFor = (next: string): string =>
   next === ADMIN_PATH ? LOGIN_PATH : `${LOGIN_PATH}?next=${encodeURIComponent(next)}`
+
+/** Число с разделителями тысяч: `60,000`. */
+export const formatCount = (count: number): string => count.toLocaleString('en')
+
+/** Вес файла: `12.3 MB`. */
+export const formatMegabytes = (bytes: number): string =>
+  `${(bytes / 1024 / 1024).toLocaleString('en', { maximumFractionDigits: 1 })} MB`

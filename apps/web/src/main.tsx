@@ -38,6 +38,7 @@ if (!app || !stage) throw new Error('Missing #app or #stage element')
 
 const container = new Container({ defaultScope: 'Singleton' })
 container.bind(TOKENS.window).toConstantValue(window)
+container.bind(TOKENS.isTouchDevice).toConstantValue(window.matchMedia('(pointer: coarse)').matches)
 container.bind(TOKENS.stageElement).toConstantValue(stage)
 // Обёртка: `fetch`, вызванный как метод чужого объекта, браузер отклоняет
 container.bind<Fetch>(TOKENS.fetch).toConstantValue((url, init) => window.fetch(url, init))

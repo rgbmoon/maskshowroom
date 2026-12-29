@@ -2,7 +2,7 @@ import { configure } from 'mobx'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiRequestError } from '#src/api/api-request-error'
-import { LOAD_STATUS } from '#src/stores/admin/constants'
+import { LOAD_STATUS, PREVIEW_VERSION } from '#src/stores/admin/constants'
 import { EditorStore } from '#src/stores/admin/editor'
 import { ModelUploadStore } from '#src/stores/admin/model-upload'
 import type { EditorSource, ModelSource, UploadedModel } from '#src/stores/admin/types'
@@ -24,7 +24,7 @@ const NEW_MODEL: UploadedModel = {
 const FILE = new File(['glTF'], 'mask.glb')
 const UNAUTHORIZED = new ApiRequestError('Sign in first', { status: 401, code: 'unauthorized' })
 
-const setup = () => {
+const setup = ({ isTouchDevice = false } = {}) => {
   const get = createDeferred<Parameters<EditorSource['get']>, AdminShowroom>()
   const create = createDeferred<Parameters<EditorSource['create']>, AdminShowroom>()
   const update = createDeferred<Parameters<EditorSource['update']>, AdminShowroom>()
@@ -35,14 +35,15 @@ const setup = () => {
     { get: get.method, create: create.method, update: update.method },
     new ModelUploadStore({ upload: upload.method }, session),
     session,
-    mask
+    mask,
+    isTouchDevice
   )
   return { store, session, mask, gets: get.calls, creates: create.calls, updates: update.calls, uploads: upload.calls }
 }
 
 /** Форма с загруженным шоурумом. */
-const setupOpened = async () => {
-  const context = setup()
+const setupOpened = async (options?: Parameters<typeof setup>[0]) => {
+  const context = setup(options)
   void context.store.open(SHOWROOM.id)
   context.gets[0].resolve(SHOWROOM)
   await settle()
@@ -252,6 +253,72 @@ describe('EditorStore', () => {
     await settle()
 
     expect(store).toMatchObject({ problems: { model: 'gone' }, saveFailure: null, refusals: 1 })
+  })
+
+  it('switches between the full mask and the copy for phones, keeping the fit', async () => {
+    const { store, mask } = await setupOpened()
+    store.setFitValue('scale', '2')
+    const { model, lightModel, roomColor } = SHOWROOM
+    expect(store.previewVersion).toBe(PREVIEW_VERSION.desktop)
+
+    store.showVersion(PREVIEW_VERSION.phone)
+    expect(store.previewVersion).toBe(PREVIEW_VERSION.phone)
+    store.showVersion(PREVIEW_VERSION.phone)
+    store.showVersion(PREVIEW_VERSION.desktop)
+
+    const { fit } = store
+    expect(mask.preview.mock.calls.slice(1)).toEqual([
+      [{ model: lightModel, fit, roomColor }],
+      [{ model, fit, roomColor }],
+    ])
+    expect(mask.clear).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a new model from its full version, and one without a copy only as it is', async () => {
+    const { store, mask, uploads } = await setupOpened()
+    store.showVersion(PREVIEW_VERSION.phone)
+
+    void store.chooseFile(FILE)
+    await settle()
+    uploads[0].resolve({ ...NEW_MODEL, lightModel: null })
+    await settle()
+    store.showVersion(PREVIEW_VERSION.phone)
+
+    expect(store.previewVersion).toBe(PREVIEW_VERSION.desktop)
+    expect(mask.preview).toHaveBeenLastCalledWith(expect.objectContaining({ model: NEW_MODEL.model }))
+  })
+
+  it('starts with the copy for phones when the panel itself is open on a phone', async () => {
+    const { store, mask } = await setupOpened({ isTouchDevice: true })
+
+    expect(store.previewVersion).toBe(PREVIEW_VERSION.phone)
+    expect(mask.preview.mock.calls).toEqual([[expect.objectContaining({ model: SHOWROOM.lightModel })]])
+  })
+
+  it('takes a new link to the copy for phones too', async () => {
+    const { store, mask, gets } = await setupOpened()
+    store.showVersion(PREVIEW_VERSION.phone)
+    const lightModel = { ...SHOWROOM.lightModel!, url: '/api/models/renewed-light' }
+
+    void store.retryPreview()
+    gets[1].resolve({ ...SHOWROOM, lightModel })
+    await settle()
+
+    expect(mask.preview).toHaveBeenLastCalledWith(expect.objectContaining({ model: lightModel }))
+  })
+
+  it('remembers that a heavy file was kept, until another one is uploaded', async () => {
+    const { store, uploads } = await setupOpened()
+    expect(store.isModelKept).toBe(true)
+
+    void store.chooseFile(FILE)
+    await settle()
+    uploads[0].resolve(NEW_MODEL)
+    await settle()
+    expect(store.isModelKept).toBe(false)
+
+    store.keepModel()
+    expect(store.isModelKept).toBe(true)
   })
 
   it('takes a new link to the saved model for a repeated preview, but not over a newer model', async () => {
