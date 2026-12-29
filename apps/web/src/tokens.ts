@@ -9,6 +9,7 @@ export const TOKENS = {
   maskStore: Symbol('maskStore'),
   viewStore: Symbol('viewStore'),
   snapshotStore: Symbol('snapshotStore'),
+  tourStore: Symbol('tourStore'),
   authApi: Symbol('authApi'),
   adminShowroomsApi: Symbol('adminShowroomsApi'),
   adminModelsApi: Symbol('adminModelsApi'),
