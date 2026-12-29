@@ -23,10 +23,12 @@ export const AdminShell = observer(function AdminShell({
   // Со входа и на вход после конца сессии пускаем без вопросов: введённое в форме сохраняется
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      editor.hasUnsaved &&
+      (editor.hasUnsaved || editor.pictures.isActive) &&
       session.isSignedIn &&
       currentLocation.pathname !== LOGIN_PATH &&
-      currentLocation.pathname !== nextLocation.pathname
+      currentLocation.pathname !== nextLocation.pathname &&
+      // Созданный шоурум получает свой адрес, форма при этом остаётся
+      nextLocation.pathname !== `${ADMIN_PATH}/${editor.id}`
   )
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export const AdminShell = observer(function AdminShell({
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (editor.hasUnsaved) event.preventDefault()
+      if (editor.hasUnsaved || editor.pictures.isActive) event.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
@@ -65,7 +67,7 @@ export const AdminShell = observer(function AdminShell({
             <button
               type="button"
               aria-disabled={session.isSigningOut}
-              onClick={() => (editor.hasUnsaved ? setIsLeaving(true) : void signOut())}
+              onClick={() => (editor.hasUnsaved || editor.pictures.isActive ? setIsLeaving(true) : void signOut())}
               className={`${LINK_STYLE} min-h-10 cursor-pointer whitespace-nowrap`}
             >
               Sign out
@@ -83,7 +85,7 @@ export const AdminShell = observer(function AdminShell({
 
       {(isLeaving || blocker.state === 'blocked') && (
         <ConfirmDialog
-          title="Leave without saving?"
+          title={editor.hasUnsaved ? 'Leave without saving?' : 'Leave without the pictures?'}
           confirmLabel="Leave"
           cancelLabel="Stay"
           onCancel={() => {
@@ -99,7 +101,11 @@ export const AdminShell = observer(function AdminShell({
             blocker.proceed()
           }}
         >
-          <p>The changes in this showroom are not saved and will be lost.</p>
+          {editor.hasUnsaved ? (
+            <p>The changes in this showroom are not saved and will be lost.</p>
+          ) : (
+            <p>The mask is saved, but its pictures are not on the site yet. Wait a little to keep them.</p>
+          )}
         </ConfirmDialog>
       )}
     </div>

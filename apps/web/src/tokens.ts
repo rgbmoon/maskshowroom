@@ -16,6 +16,7 @@ export const TOKENS = {
   sessionStore: Symbol('sessionStore'),
   showroomListStore: Symbol('showroomListStore'),
   modelUploadStore: Symbol('modelUploadStore'),
+  picturesStore: Symbol('picturesStore'),
   editorStore: Symbol('editorStore'),
   stageElement: Symbol('stageElement'),
   stageHost: Symbol('stageHost'),

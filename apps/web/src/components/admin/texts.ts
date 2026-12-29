@@ -1,4 +1,11 @@
-import type { Failure, FailureReason, FileProblem, ModelProblem, TitleProblem } from '#src/stores/admin/types'
+import type {
+  Failure,
+  FailureReason,
+  FileProblem,
+  ModelProblem,
+  PicturesProblem,
+  TitleProblem,
+} from '#src/stores/admin/types'
 import { MODEL_MAX_BYTES, TITLE_MAX_LENGTH } from '@maskshowroom/contracts/constants'
 
 const MODEL_MAX_MB = MODEL_MAX_BYTES / 1024 / 1024
@@ -59,6 +66,21 @@ const explain = ({ reason, message }: Failure): string | null => (EXPLAINED_BY_S
 /** Почему не удалось обычное действие панели. */
 export const describeFailure = (failure: Failure): string =>
   COMMON_TEXT[failure.reason] ?? explain(failure) ?? UNKNOWN_TEXT
+
+/** Почему на сайте нет новых картинок маски и что с этим сделать. */
+export const describePicturesProblem = (problem: PicturesProblem): string => {
+  switch (problem.kind) {
+    case 'no_3d':
+      return (
+        'The mask is saved, but there are no new pictures of it: 3D does not work here. ' +
+        'Reload the page or open it in another browser, then press “Take new pictures”.'
+      )
+    case 'preview':
+      return 'The mask is saved, but there are no new pictures of it: the preview did not load.'
+    case 'not_sent':
+      return `The mask is saved, but its new pictures did not reach the site. ${describeFailure(problem.failure)}`
+  }
+}
 
 /** Почему не удалось войти. */
 export const describeSignInFailure = (failure: Failure): string =>

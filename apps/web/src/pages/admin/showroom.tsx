@@ -7,10 +7,12 @@ import { FailureNotice } from '#src/components/admin/failure-notice.tsx'
 import { FitFields } from '#src/components/admin/fit-fields.tsx'
 import { Heading } from '#src/components/admin/heading.tsx'
 import { ModelField } from '#src/components/admin/model-field.tsx'
+import { PicturesField } from '#src/components/admin/pictures-field.tsx'
 import { PreviewState } from '#src/components/admin/preview-state.tsx'
-import { BUTTON_STYLE, ERROR_STYLE, LINK_STYLE } from '#src/components/admin/styles'
+import { SaveState } from '#src/components/admin/save-state.tsx'
+import { BUTTON_STYLE, LINK_STYLE } from '#src/components/admin/styles'
 import { TextField } from '#src/components/admin/text-field.tsx'
-import { describeFailure, TITLE_PROBLEM_TEXT } from '#src/components/admin/texts'
+import { TITLE_PROBLEM_TEXT } from '#src/components/admin/texts'
 import { LOAD_STATUS } from '#src/stores/admin/constants'
 import type { EditorStore } from '#src/stores/admin/editor'
 import type { ShowroomListStore } from '#src/stores/admin/showroom-list'
@@ -35,10 +37,11 @@ export const ShowroomPage = observer(function ShowroomPage({ editor, list, mask,
   useEffect(() => {
     list.announce(null)
     void editor.open(id)
-    return () => editor.close()
   }, [editor, list, id])
+  // Отдельно от открытия: когда созданный шоурум получает свой адрес, форма не закрывается
+  useEffect(() => () => editor.close(), [editor])
 
-  const isCurrent = editor.isOpen && editor.id === id
+  const isCurrent = editor.isOpen && (editor.openedId === id || editor.id === id)
   if (!isCurrent || editor.status === LOAD_STATUS.loading) {
     return (
       <Message>
@@ -79,7 +82,7 @@ const LoadFailure = observer(function LoadFailure({ editor }: { editor: EditorSt
 const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNeeded }: ShowroomPageProps) {
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
-  const { title, problems, saveFailure, refusals } = editor
+  const { title, problems, refusals } = editor
 
   useEffect(onPreviewNeeded, [onPreviewNeeded])
 
@@ -94,7 +97,13 @@ const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNee
   const save = async () => {
     const isNew = editor.id === null
     const saved = await editor.save()
-    if (!saved || !isNew) return
+    if (!saved) return
+    // Шоурум уже на сайте: если перезагрузить страницу, откроется он, а не пустая форма
+    if (isNew) await navigate(`${ADMIN_PATH}/${saved.id}`, { replace: true })
+
+    const hasPictures = await editor.updatePictures()
+    // Без картинок остаёмся: причина и повтор — рядом с кнопкой «Save»
+    if (!isNew || !hasPictures || editor.hasUnsaved) return
     list.announce({ kind: 'created', title: saved.title })
     await navigate(ADMIN_PATH)
   }
@@ -132,6 +141,7 @@ const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNee
           <UploadChecklist isOpen={editor.model === null} />
           <ModelField editor={editor} />
           <MaskReport editor={editor} />
+          <PicturesField editor={editor} />
           <FitFields editor={editor} />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-300 p-4">
@@ -141,14 +151,7 @@ const Workspace = observer(function Workspace({ editor, list, mask, onPreviewNee
           <Link to={ADMIN_PATH} className={BUTTON_STYLE.secondary}>
             Back to the list
           </Link>
-          <p role="status" className="text-sm text-gray-600">
-            {editor.isSaved ? 'Saved.' : editor.hasUnsaved ? 'Not saved yet.' : ''}
-          </p>
-          {saveFailure && (
-            <p role="alert" className={`w-full ${ERROR_STYLE}`}>
-              {describeFailure(saveFailure)}
-            </p>
-          )}
+          <SaveState editor={editor} />
         </div>
       </form>
     </div>

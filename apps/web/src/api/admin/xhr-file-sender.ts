@@ -15,7 +15,11 @@ export class XhrFileSender implements FileSender {
     this.window = window
   }
 
-  send(url: string, file: Blob, { contentType, signal, onProgress }: SendFileOptions): Promise<RawAnswer> {
+  send(
+    url: string,
+    file: Blob,
+    { method = 'POST', contentType, signal, onProgress }: SendFileOptions
+  ): Promise<RawAnswer> {
     return new Promise((resolve, reject) => {
       signal.throwIfAborted()
 
@@ -25,16 +29,16 @@ export class XhrFileSender implements FileSender {
 
       request.upload.onprogress = ({ loaded, total }) => {
         // До конца отправки доля остаётся меньше единицы, даже если округление говорит иначе
-        if (total > 0 && loaded < total) onProgress(loaded / total)
+        if (total > 0 && loaded < total) onProgress?.(loaded / total)
       }
-      request.upload.onload = () => onProgress(1)
+      request.upload.onload = () => onProgress?.(1)
 
       request.onload = () => resolve({ status: request.status, text: request.responseText })
       request.onerror = () => reject(new ApiRequestError('Network request failed'))
       request.onabort = () => reject(signal.reason as Error)
       request.onloadend = () => signal.removeEventListener('abort', abort)
 
-      request.open('POST', url)
+      request.open(method, url)
       request.setRequestHeader('Accept', 'application/json')
       request.setRequestHeader('Content-Type', contentType)
       request.send(file)

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { AdminModelsApi } from '#src/api/admin/models'
 import { XhrFileSender } from '#src/api/admin/xhr-file-sender'
-import { UPLOADED_MODEL_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
+import { UPLOADED_MODEL_FIXTURE, UPLOADED_PREVIEW_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 
 const FILE = new Blob(['glTF'])
 
@@ -41,7 +41,7 @@ const setup = () => {
   const onProgress = vi.fn()
   const api = new AdminModelsApi(new XhrFileSender({ XMLHttpRequest: FakeXhr as unknown as new () => XMLHttpRequest }))
   const upload = () => api.upload(FILE, { signal: controller.signal, onProgress })
-  return { controller, onProgress, upload }
+  return { api, controller, onProgress, upload }
 }
 
 describe('XhrFileSender and AdminModelsApi', () => {
@@ -90,5 +90,20 @@ describe('XhrFileSender and AdminModelsApi', () => {
 
     expect(FakeXhr.last.abort).toHaveBeenCalledTimes(1)
     await expect(uploading).rejects.toBe(controller.signal.reason)
+  })
+
+  it('replaces each picture at its own address and with its own type', async () => {
+    const { api, controller } = setup()
+    const sending = api.setPreview('model id', FILE, controller.signal)
+    const { last: preview } = FakeXhr
+    preview.upload.onload?.()
+    preview.respond(200, JSON.stringify(UPLOADED_PREVIEW_FIXTURE))
+    expect(await sending).toEqual(UPLOADED_PREVIEW_FIXTURE)
+    expect(preview.open).toHaveBeenCalledWith('PUT', '/api/admin/models/model%20id/preview')
+    expect(preview.setRequestHeader).toHaveBeenCalledWith('Content-Type', 'image/jpeg')
+
+    void api.setCutout('model', FILE, controller.signal)
+    expect(FakeXhr.last.open).toHaveBeenCalledWith('PUT', '/api/admin/models/model/cutout')
+    expect(FakeXhr.last.setRequestHeader).toHaveBeenCalledWith('Content-Type', 'image/png')
   })
 })

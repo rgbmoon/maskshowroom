@@ -8,6 +8,7 @@ import { TOKENS } from '#src/tokens'
 
 import { LOAD_STATUS, PREVIEW_VERSION } from './constants'
 import type { ModelUploadStore } from './model-upload'
+import type { PicturesStore } from './pictures'
 import type { SessionStore } from './session'
 import type {
   EditorProblems,
@@ -16,6 +17,7 @@ import type {
   FitKey,
   LoadStatus,
   ModelProblem,
+  PictureUrls,
   PreviewVersion,
   SavedShowroom,
   UploadedModel,
@@ -23,6 +25,7 @@ import type {
 import { isSameFit, toFailure, withFitValue } from './utils'
 
 const NO_PROBLEMS: EditorProblems = { title: null, model: null }
+const NO_PICTURES: PictureUrls = { previewUrl: null, cutoutUrl: null }
 
 /**
  * Форма шоурума, одна на создание и правку. Несохранённое переживает закрытие формы и повторный вход: забывают его только
@@ -32,6 +35,8 @@ const NO_PROBLEMS: EditorProblems = { title: null, model: null }
 export class EditorStore {
   /** Что правим; `null` — новый шоурум, `undefined` — форму ещё не открывали. */
   @observable id: string | null | undefined = undefined
+  /** Под каким адресом открыли форму: у нового шоурума `id` появляется раньше, чем меняется адрес. */
+  @observable openedId: string | null | undefined = undefined
   @observable isOpen = false
   @observable status: LoadStatus = LOAD_STATUS.loading
   @observable.ref loadFailure: Failure | null = null
@@ -48,12 +53,15 @@ export class EditorStore {
   @observable isSaving = false
   @observable isSaved = false
   @observable.ref saveFailure: Failure | null = null
+  /** Картинки сохранённой маски на сайте. */
+  @observable.ref pictureUrls: PictureUrls = NO_PICTURES
 
   /** Какую версию маски просили показать. Без лёгкой версии на экране всегда полная: см. `previewVersion`. */
   @observable private keptModelId: string | null = null
   @observable private wantedVersion: PreviewVersion
 
   readonly upload: ModelUploadStore
+  readonly pictures: PicturesStore
 
   @observable.ref private saved: { title: string; fit: MaskFit; modelId: string | null } = createBlank()
   private readonly source: EditorSource
@@ -62,16 +70,20 @@ export class EditorStore {
   private readonly defaultVersion: PreviewVersion
   private request: AbortController | null = null
   private linkRequest: AbortController | null = null
+  /** Маску сохранили с другой моделью или посадкой, а картинки ещё прежние. */
+  private arePicturesStale = false
 
   constructor(
     @inject(TOKENS.adminShowroomsApi) source: EditorSource,
     @inject(TOKENS.modelUploadStore) upload: ModelUploadStore,
+    @inject(TOKENS.picturesStore) pictures: PicturesStore,
     @inject(TOKENS.sessionStore) session: Pick<SessionStore, 'notice'>,
     @inject(TOKENS.maskStore) mask: Pick<MaskStore, 'preview' | 'setFit' | 'clear'>,
     @inject(TOKENS.isTouchDevice) isTouchDevice: boolean = false
   ) {
     this.source = source
     this.upload = upload
+    this.pictures = pictures
     this.session = session
     this.mask = mask
     // Панель открывают и с телефона: полная версия в миллион треугольников ему не по силам
@@ -92,6 +104,12 @@ export class EditorStore {
     return this.model !== null && (this.model.id === this.keptModelId || this.model.id === this.saved.modelId)
   }
 
+  /** Снимать можно только то, что уже сохранено: у новой модели картинок на сайте быть не должно. */
+  @computed
+  get canTakePictures(): boolean {
+    return this.model !== null && this.model.id === this.saved.modelId && !this.isSaving && !this.pictures.isActive
+  }
+
   /** Какая версия маски на сцене. */
   @computed
   get previewVersion(): PreviewVersion {
@@ -108,9 +126,15 @@ export class EditorStore {
     )
   }
 
-  /** Открывает форму. Несохранённая правка того же шоурума продолжается с того же места. */
+  /**
+   * Открывает форму. Несохранённая правка того же шоурума продолжается с того же места. Если форма уже открыта, меняется
+   * только её адрес: так только что созданный шоурум не загружается второй раз.
+   */
   @action
   async open(id: string | null): Promise<void> {
+    this.openedId = id
+    if (this.isOpen && id === this.id) return
+
     this.isOpen = true
     if (id === this.id && this.hasUnsaved) {
       this.saveFailure = null
@@ -136,6 +160,7 @@ export class EditorStore {
     this.isSaving = false
     this.abortRequests()
     this.upload.cancel()
+    this.pictures.reset()
     this.mask.clear()
   }
 
@@ -144,6 +169,9 @@ export class EditorStore {
   discard(): void {
     this.abortRequests()
     this.upload.reset()
+    this.pictures.reset()
+    this.pictureUrls = NO_PICTURES
+    this.arePicturesStale = false
     this.mask.clear()
     this.id = undefined
     this.status = LOAD_STATUS.loading
@@ -271,6 +299,44 @@ export class EditorStore {
     }
   }
 
+  /**
+   * Переснимает картинки, если после сохранения прежние не подходят маске. Сохранение их не ждёт и от них не зависит.
+   * `false` — картинки на сайте не те, что нужно, причина в `pictures.problem`.
+   */
+  async updatePictures(): Promise<boolean> {
+    if (this.arePicturesStale) await this.takePictures()
+    return !this.arePicturesStale
+  }
+
+  /** Снимает сохранённую маску: посадка берётся с сайта, а не из формы. */
+  async takePictures(): Promise<void> {
+    const { model } = this
+    if (!model || model.id !== this.saved.modelId) return
+
+    this.arePicturesStale = true
+    this.applyPictures(
+      await this.pictures.take(model.id, { model: model.model, roomColor: model.roomColor, fit: this.saved.fit })
+    )
+  }
+
+  /** Повторяет неудачу с картинками: снятое отправляет ещё раз, а иначе загружает маску на сцену заново и снимает её. */
+  async retryPictures(): Promise<void> {
+    if (this.pictures.hasUnsent) {
+      this.applyPictures(await this.pictures.resend())
+      return
+    }
+    this.pictures.reset()
+    await this.retryPreview()
+    if (this.isOpen) await this.takePictures()
+  }
+
+  @action
+  private applyPictures(urls: PictureUrls | null): void {
+    if (!urls) return
+    this.pictureUrls = urls
+    this.arePicturesStale = false
+  }
+
   @action
   private async load(id: string): Promise<void> {
     this.request?.abort()
@@ -287,6 +353,7 @@ export class EditorStore {
         this.title = showroom.title
         this.fit = showroom.fit
         this.model = modelOf(showroom)
+        this.pictureUrls = picturesOf(showroom)
         this.status = LOAD_STATUS.ready
       })
       this.showPreview()
@@ -306,6 +373,16 @@ export class EditorStore {
     // Сервер обрезает пробелы. Набранное во время сохранения не трогаем
     if (this.title === sentTitle) this.title = showroom.title
     this.id = showroom.id
+    this.pictureUrls = picturesOf(showroom)
+    this.arePicturesStale ||=
+      showroom.modelId !== this.saved.modelId ||
+      !isSameFit(showroom.fit, this.saved.fit) ||
+      showroom.previewUrl === null ||
+      showroom.cutoutUrl === null
+    // Полной версии на сцене нет, для снимка её загрузят по ссылке: пусть она будет свежей
+    if (this.previewVersion === PREVIEW_VERSION.phone && this.model?.id === showroom.modelId) {
+      this.model = modelOf(showroom)
+    }
     this.saved = { title: showroom.title, fit: showroom.fit, modelId: showroom.modelId }
     this.isSaving = false
     this.isSaved = true
@@ -329,6 +406,8 @@ export class EditorStore {
   private takeModel(model: UploadedModel | null): void {
     if (this.problems.model === 'uploading' && !this.upload.isActive) this.clearModelProblem()
     if (!model) return
+    // Съёмка прошлой модели уже ни к чему: сцену займёт новая
+    if (model.id !== this.model?.id) this.pictures.reset()
     this.model = model
     this.wantedVersion = this.defaultVersion
     this.isSaved = false
@@ -365,6 +444,8 @@ export class EditorStore {
 }
 
 const createBlank = () => ({ title: '', fit: createDefaultFit(), modelId: null })
+
+const picturesOf = ({ previewUrl, cutoutUrl }: SavedShowroom): PictureUrls => ({ previewUrl, cutoutUrl })
 
 const modelOf = ({ modelId, roomColor, model, lightModel, report }: SavedShowroom): UploadedModel => ({
   id: modelId,

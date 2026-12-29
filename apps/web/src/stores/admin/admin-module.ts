@@ -8,6 +8,7 @@ import { TOKENS } from '#src/tokens'
 
 import { EditorStore } from './editor'
 import { ModelUploadStore } from './model-upload'
+import { PicturesStore } from './pictures'
 import { SessionStore } from './session'
 import { ShowroomListStore } from './showroom-list'
 
@@ -20,5 +21,6 @@ export const adminModule = new ContainerModule(({ bind }) => {
   bind(TOKENS.sessionStore).to(SessionStore)
   bind(TOKENS.showroomListStore).to(ShowroomListStore)
   bind(TOKENS.modelUploadStore).to(ModelUploadStore)
+  bind(TOKENS.picturesStore).to(PicturesStore)
   bind(TOKENS.editorStore).to(EditorStore)
 })

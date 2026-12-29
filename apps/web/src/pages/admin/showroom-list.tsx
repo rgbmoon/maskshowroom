@@ -93,15 +93,17 @@ const ListContent = observer(function ListContent({ list }: { list: ShowroomList
 })
 
 const ShowroomRow = ({ item, onDelete }: { item: ShowroomItem; onDelete: () => void }) => {
-  const { id, title, roomColor, updatedAt } = item
+  const { id, title, roomColor, previewUrl, cutoutUrl, updatedAt } = item
 
   return (
     <li className="flex items-center gap-4 py-3">
       <span
         aria-hidden="true"
-        className="size-14 shrink-0 rounded-md border border-black/10"
+        className="size-14 shrink-0 overflow-hidden rounded-md border border-black/10"
         style={{ backgroundColor: roomColor }}
-      />
+      >
+        {previewUrl !== null && <img src={previewUrl} alt="" loading="lazy" className="size-full object-cover" />}
+      </span>
       <div className="min-w-0 grow">
         <Link to={`${ADMIN_PATH}/${id}`} className={`${LINK_STYLE} font-medium break-words`}>
           {title}
@@ -109,6 +111,9 @@ const ShowroomRow = ({ item, onDelete }: { item: ShowroomItem; onDelete: () => v
         <p className="text-sm text-gray-600">
           Changed <time dateTime={updatedAt}>{DATE_FORMAT.format(new Date(updatedAt))}</time>
         </p>
+        {(previewUrl === null || cutoutUrl === null) && (
+          <p className="text-sm text-amber-800">No pictures on the site. Open the mask to take them.</p>
+        )}
       </div>
       <button type="button" aria-label={`Delete “${title}”`} onClick={onDelete} className={BUTTON_STYLE.secondary}>
         Delete

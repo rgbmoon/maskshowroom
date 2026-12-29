@@ -25,6 +25,15 @@ export const UPLOAD_STATUS = {
   failed: 'failed',
 } as const
 
+/** `taking` — сцена снимает маску, `sending` — снимки уходят на сервер. */
+export const PICTURES_STATUS = {
+  idle: 'idle',
+  taking: 'taking',
+  sending: 'sending',
+  ready: 'ready',
+  failed: 'failed',
+} as const
+
 /** Причины отказа, у которых нет кода в контракте: ответа не было или он пришёл не по контракту. */
 export const FAILURE_REASON = {
   network: 'network',

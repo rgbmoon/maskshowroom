@@ -5,7 +5,10 @@ import { ApiRequestError } from '#src/api/api-request-error'
 import { LOAD_STATUS, PREVIEW_VERSION } from '#src/stores/admin/constants'
 import { EditorStore } from '#src/stores/admin/editor'
 import { ModelUploadStore } from '#src/stores/admin/model-upload'
+import { PicturesStore } from '#src/stores/admin/pictures'
 import type { EditorSource, ModelSource, UploadedModel } from '#src/stores/admin/types'
+import type { SnapshotStore } from '#src/stores/snapshot'
+import type { SnapshotResult } from '#src/stores/snapshot-types'
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
 import { ADMIN_SHOWROOM_FIXTURE, UPLOADED_MODEL_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 import type { AdminShowroom } from '@maskshowroom/contracts/showrooms'
@@ -22,6 +25,7 @@ const NEW_MODEL: UploadedModel = {
   model: { ...UPLOADED_MODEL_FIXTURE.model, url: '/api/models/new' },
 }
 const FILE = new File(['glTF'], 'mask.glb')
+const PICTURES = { preview: new Blob(['jpeg']), cutout: new Blob(['png']) }
 const UNAUTHORIZED = new ApiRequestError('Sign in first', { status: 401, code: 'unauthorized' })
 
 const setup = ({ isTouchDevice = false } = {}) => {
@@ -29,16 +33,32 @@ const setup = ({ isTouchDevice = false } = {}) => {
   const create = createDeferred<Parameters<EditorSource['create']>, AdminShowroom>()
   const update = createDeferred<Parameters<EditorSource['update']>, AdminShowroom>()
   const upload = createDeferred<Parameters<ModelSource['upload']>, UploadedModel>()
+  const shot = createDeferred<Parameters<SnapshotStore['take']>, SnapshotResult>()
+  const pictures = {
+    setPreview: vi.fn(async () => ({ previewUrl: '/api/previews/new' })),
+    setCutout: vi.fn(async () => ({ cutoutUrl: '/api/previews/new-cutout' })),
+  }
   const session = { confirm: async () => {}, notice: vi.fn() }
   const mask = { preview: vi.fn(), setFit: vi.fn(), clear: vi.fn() }
   const store = new EditorStore(
     { get: get.method, create: create.method, update: update.method },
     new ModelUploadStore({ upload: upload.method }, session),
+    new PicturesStore({ take: shot.method }, pictures, session),
     session,
     mask,
     isTouchDevice
   )
-  return { store, session, mask, gets: get.calls, creates: create.calls, updates: update.calls, uploads: upload.calls }
+  return {
+    store,
+    session,
+    mask,
+    pictures,
+    gets: get.calls,
+    creates: create.calls,
+    updates: update.calls,
+    uploads: upload.calls,
+    shots: shot.calls,
+  }
 }
 
 /** Форма с загруженным шоурумом. */
@@ -338,5 +358,169 @@ describe('EditorStore', () => {
     await settle()
     expect(store.model).toBe(NEW_MODEL)
     expect(mask.preview).toHaveBeenLastCalledWith(expect.objectContaining({ model: NEW_MODEL.model }))
+  })
+})
+
+/** Сохраняет форму: сервер отвечает тем, что ему прислали. */
+const save = async (
+  { store, updates }: Pick<ReturnType<typeof setup>, 'store' | 'updates'>,
+  answer: Partial<AdminShowroom> = {}
+) => {
+  const saving = store.save()
+  updates.at(-1)!.resolve({ ...SHOWROOM, ...updates.at(-1)!.args[1], ...answer })
+  await saving
+}
+
+describe('EditorStore, pictures', () => {
+  it('takes them again only when the site shows another file or fit, or has none', async () => {
+    const context = await setupOpened()
+    const { store, shots } = context
+
+    store.setTitle('Fox')
+    await save(context)
+    expect(await store.updatePictures()).toBe(true)
+    expect(shots).toHaveLength(0)
+
+    await save(context, { cutoutUrl: null })
+    void store.updatePictures()
+    expect(shots).toHaveLength(1)
+    shots[0].resolve({ pictures: PICTURES })
+    await settle()
+
+    store.setFitValue('scale', '2')
+    await save(context)
+    void store.updatePictures()
+    expect(shots).toHaveLength(2)
+    // Посадка — сохранённая, модель — та, что уже на сцене
+    expect(shots[1].args[0]).toEqual({
+      model: SHOWROOM.model,
+      roomColor: SHOWROOM.roomColor,
+      fit: { ...SHOWROOM.fit, scale: 2 },
+    })
+  })
+
+  it('takes them of the new model and gives them to that model', async () => {
+    const context = await setupOpened()
+    const { store, uploads, shots, pictures } = context
+    void store.chooseFile(FILE)
+    await settle()
+    uploads[0].resolve(NEW_MODEL)
+    await settle()
+    // Пока новую модель не сохранили, снимать нечего
+    await store.takePictures()
+    expect(shots).toHaveLength(0)
+
+    await save(context, { previewUrl: null, cutoutUrl: null })
+    const updating = store.updatePictures()
+    shots[0].resolve({ pictures: PICTURES })
+
+    expect(await updating).toBe(true)
+    expect(shots[0].args[0].model).toBe(NEW_MODEL.model)
+    expect(pictures.setPreview).toHaveBeenCalledWith(NEW_MODEL.id, PICTURES.preview, expect.any(AbortSignal))
+    expect(pictures.setCutout).toHaveBeenCalledWith(NEW_MODEL.id, PICTURES.cutout, expect.any(AbortSignal))
+    expect(store.pictureUrls).toEqual({ previewUrl: '/api/previews/new', cutoutUrl: '/api/previews/new-cutout' })
+  })
+
+  it('always asks for the full mask, by a fresh link when the copy for phones is on the stage', async () => {
+    const context = await setupOpened({ isTouchDevice: true })
+    const { store, shots } = context
+    const model = { ...SHOWROOM.model, url: '/api/models/fresh' }
+    store.setFitValue('scale', '2')
+
+    await save(context, { model })
+    void store.updatePictures()
+
+    expect(shots[0].args[0].model).toEqual(model)
+  })
+
+  it('uses the saved fit even when the form already has another one', async () => {
+    const { store, shots } = await setupOpened()
+    store.setFitValue('scale', '3')
+
+    void store.takePictures()
+
+    expect(shots[0].args[0].fit).toEqual(SHOWROOM.fit)
+    expect(store.fit.scale).toBe(3)
+  })
+
+  it('drops the pictures of a model that was replaced while they were taken', async () => {
+    const context = await setupOpened()
+    const { store, uploads, shots, pictures } = context
+    void store.takePictures()
+    void store.chooseFile(FILE)
+    await settle()
+    uploads[0].resolve(NEW_MODEL)
+    await settle()
+    expect(shots[0].args[1].aborted).toBe(true)
+    shots[0].resolve({ pictures: PICTURES })
+    await settle()
+    expect(pictures.setPreview).not.toHaveBeenCalled()
+
+    await save(context)
+    void store.updatePictures()
+    expect(shots[1].args[0].model).toBe(NEW_MODEL.model)
+  })
+
+  it('stays saved without the pictures, and takes them with the next saving', async () => {
+    const context = await setupOpened()
+    const { store, shots } = context
+    store.setFitValue('scale', '2')
+    await save(context)
+    const updating = store.updatePictures()
+    shots[0].resolve({ problem: 'no_3d' })
+
+    expect(await updating).toBe(false)
+    expect(store).toMatchObject({ isSaved: true, hasUnsaved: false, pictures: { problem: { kind: 'no_3d' } } })
+
+    await save(context)
+    void store.updatePictures()
+    expect(shots).toHaveLength(2)
+  })
+
+  it('loads the preview again before a repeated shot', async () => {
+    const { store, shots, gets, mask } = await setupOpened()
+    void store.takePictures()
+    shots[0].resolve({ problem: 'preview' })
+    await settle()
+
+    void store.retryPictures()
+    expect(store.pictures.problem).toBeNull()
+    const renewed = { ...SHOWROOM, model: { ...SHOWROOM.model, url: '/api/models/renewed' } }
+    gets[1].resolve(renewed)
+    await settle()
+
+    expect(mask.preview).toHaveBeenLastCalledWith(expect.objectContaining({ model: renewed.model }))
+    expect(shots[1].args[0].model).toBe(renewed.model)
+  })
+
+  it('stops taking them when the form is closed', async () => {
+    const { store, shots, pictures } = await setupOpened()
+    const taking = store.takePictures()
+    store.close()
+    shots[0].resolve({ pictures: PICTURES })
+    await taking
+
+    expect(shots[0].args[1].aborted).toBe(true)
+    expect(pictures.setPreview).not.toHaveBeenCalled()
+  })
+
+  it('gives a new showroom its address without loading it again', async () => {
+    const { store, creates, uploads, gets, mask } = setup()
+    await store.open(null)
+    store.setTitle('Fox')
+    void store.chooseFile(FILE)
+    await settle()
+    uploads[0].resolve(NEW_MODEL)
+    await settle()
+    const saving = store.save()
+    creates[0].resolve({ ...SHOWROOM, title: 'Fox', modelId: NEW_MODEL.id, fit: DEFAULT_MASK_FIT })
+    await saving
+    expect(store).toMatchObject({ id: SHOWROOM.id, openedId: null })
+
+    await store.open(SHOWROOM.id)
+
+    expect(store).toMatchObject({ openedId: SHOWROOM.id, isSaved: true, status: LOAD_STATUS.ready })
+    expect(gets).toHaveLength(0)
+    expect(mask.preview).toHaveBeenCalledTimes(1)
   })
 })

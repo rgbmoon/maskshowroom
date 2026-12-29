@@ -3,11 +3,13 @@ import type { AdminModelsApi } from '#src/api/admin/models'
 import type { AdminShowroomsApi } from '#src/api/admin/showrooms'
 import type { TitleProblem } from '#src/api/admin/types'
 import type { ApiRequestError } from '#src/api/api-request-error'
+import type { SnapshotProblem } from '#src/stores/snapshot-types'
 
 import type {
   FAILURE_REASON,
   FIT_FIELDS,
   LOAD_STATUS,
+  PICTURES_STATUS,
   PREVIEW_VERSION,
   SESSION_STATUS,
   UPLOAD_STATUS,
@@ -18,6 +20,7 @@ export type { FileProblem, TitleProblem } from '#src/api/admin/types'
 export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]
 export type LoadStatus = (typeof LOAD_STATUS)[keyof typeof LOAD_STATUS]
 export type PreviewVersion = (typeof PREVIEW_VERSION)[keyof typeof PREVIEW_VERSION]
+export type PicturesStatus = (typeof PICTURES_STATUS)[keyof typeof PICTURES_STATUS]
 export type UploadStatus = (typeof UPLOAD_STATUS)[keyof typeof UPLOAD_STATUS]
 
 export type FailureReason = NonNullable<ApiRequestError['code']> | (typeof FAILURE_REASON)[keyof typeof FAILURE_REASON]
@@ -51,6 +54,15 @@ export type UploadedModel = Awaited<ReturnType<ModelSource['upload']>>
 
 export type EditorSource = Pick<AdminShowroomsApi, 'get' | 'create' | 'update'>
 export type SavedShowroom = Awaited<ReturnType<EditorSource['get']>>
+
+export type PictureSource = Pick<AdminModelsApi, 'setPreview' | 'setCutout'>
+
+/** Адреса картинок маски на сайте; `null` — картинки нет. */
+export type PictureUrls = Pick<SavedShowroom, 'previewUrl' | 'cutoutUrl'>
+
+/** Почему у маски нет новых картинок: их не вышло снять или отправить. */
+export type PicturesProblem =
+  { readonly kind: SnapshotProblem } | { readonly kind: 'not_sent'; readonly failure: Failure }
 
 /** Что сервер нашёл и исправил в модели. */
 export type ModelReport = NonNullable<UploadedModel['report']>
