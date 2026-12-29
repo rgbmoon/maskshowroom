@@ -5,7 +5,7 @@ export type StageScene = {
   readonly scene: Scene
   readonly camera: Camera
   /** Запускает контроллеры сцены. */
-  mount: (reflections: ReflectionSource) => void
+  mount: (reflections: ReflectionSource, snapshots: SnapshotSource) => void
   /** Контекст WebGL вернулся после потери: снимает заново то, что лежало только на видеокарте. */
   restore: () => void
   /** Размер канваса в CSS-пикселях, оба числа больше нуля. */
@@ -17,6 +17,31 @@ export type StageScene = {
 export type ReflectionSource = {
   /** Снимает карту с окружения. Карта действует до следующего вызова: тогда её память освобождается. */
   bake: (surroundings: Scene) => Texture
+}
+
+/** Каким получится снимок сцены. */
+export type SnapshotFormat = {
+  /** Сторона квадрата, пиксели. */
+  readonly side: number
+  readonly contentType: 'image/jpeg' | 'image/png'
+  /** Там, где ничего не нарисовано, снимок прозрачный, а не чёрный. */
+  readonly isTransparent: boolean
+}
+
+/** Снимает сцену мимо экрана. */
+export type SnapshotSource = {
+  /** Рисует сразу, до возврата промиса: дальше сцену можно менять. Ждать остаётся только готового файла. */
+  shoot: (scene: Scene, camera: Camera, format: SnapshotFormat) => Promise<Blob>
+}
+
+/** Лампа для снимка. Положения — относительно точки лица, метры. */
+export type SnapshotLight = {
+  /** Высота точки лица над полом: за ней идёт весь свет. */
+  readonly faceHeight: number
+  readonly position: readonly [number, number, number]
+  readonly target: readonly [number, number, number]
+  /** Высота кадра у маски, метры: от неё зависит охват тени. */
+  readonly frameHeight: number
 }
 
 /** Та часть `window`, на которой стоит тикер: в тесте кадры выдаёт сам тест. */

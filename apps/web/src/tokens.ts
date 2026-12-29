@@ -8,6 +8,7 @@ export const TOKENS = {
   catalogStore: Symbol('catalogStore'),
   maskStore: Symbol('maskStore'),
   viewStore: Symbol('viewStore'),
+  snapshotStore: Symbol('snapshotStore'),
   authApi: Symbol('authApi'),
   adminShowroomsApi: Symbol('adminShowroomsApi'),
   adminModelsApi: Symbol('adminModelsApi'),
@@ -30,4 +31,5 @@ export const TOKENS = {
   cameraController: Symbol('cameraController'),
   figureView: Symbol('figureView'),
   figureController: Symbol('figureController'),
+  snapshotController: Symbol('snapshotController'),
 } as const

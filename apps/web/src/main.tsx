@@ -23,6 +23,8 @@ import type { ShowroomListStore } from '#src/stores/admin/showroom-list'
 import { CatalogStore } from '#src/stores/catalog'
 import { STAGE_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
+import { SnapshotStore } from '#src/stores/snapshot'
+import type { StageStatus } from '#src/stores/types'
 import { ViewStore } from '#src/stores/view'
 import { TOKENS } from '#src/tokens'
 import type { Fetch } from '#src/types'
@@ -47,6 +49,7 @@ container.bind(TOKENS.showroomsApi).to(ShowroomsApi)
 container.bind(TOKENS.catalogStore).to(CatalogStore)
 container.bind(TOKENS.maskStore).to(MaskStore)
 container.bind(TOKENS.viewStore).to(ViewStore)
+container.bind(TOKENS.snapshotStore).to(SnapshotStore)
 
 const catalog = container.get<CatalogStore>(TOKENS.catalogStore)
 const mask = container.get<MaskStore>(TOKENS.maskStore)
@@ -60,6 +63,11 @@ const preloadStage = (): void => {
   // В Safari requestIdleCallback нет
   if ('requestIdleCallback' in window) window.requestIdleCallback(load)
   else setTimeout(load, PRELOAD_DELAY_MS)
+}
+
+const reportStage = (status: StageStatus): void => {
+  mask.setStage(status)
+  container.get<SnapshotStore>(TOKENS.snapshotStore).setStage(status)
 }
 
 let isStageRequested = false
@@ -76,9 +84,9 @@ const mountStage = async (): Promise<void> => {
     const { stageModule } = await importStage()
     container.load(stageModule)
     const mounted = container.get<StageHost>(TOKENS.stageHost).mount()
-    mask.setStage(mounted ? STAGE_STATUS.ready : STAGE_STATUS.unsupported)
+    reportStage(mounted ? STAGE_STATUS.ready : STAGE_STATUS.unsupported)
   } catch (error) {
-    mask.setStage(STAGE_STATUS.failed)
+    reportStage(STAGE_STATUS.failed)
     window.reportError(error)
   }
 }

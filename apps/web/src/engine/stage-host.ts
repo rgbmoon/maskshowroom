@@ -5,6 +5,7 @@ import { TOKENS } from '#src/tokens'
 
 import { PIXEL_RATIO_MAX } from './constants'
 import { ReflectionBaker } from './reflection-baker'
+import { Snapshotter } from './snapshotter'
 import type { Ticker } from './ticker'
 import type { StageScene } from './types'
 import { installToneMapping } from './utils'
@@ -49,7 +50,7 @@ export class StageHost {
     canvas.addEventListener('webglcontextrestored', this.onContextRestored)
     this.element.append(canvas)
 
-    this.stage.mount(this.reflections)
+    this.stage.mount(this.reflections, new Snapshotter(this.renderer))
     this.ticker.start(this.render)
     this.observer.observe(this.element)
     this.watchDensity()

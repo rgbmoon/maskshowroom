@@ -4,6 +4,7 @@ import { CameraController } from '#src/controllers/camera'
 import { FigureController } from '#src/controllers/figure'
 import { MaskController } from '#src/controllers/mask'
 import { RoomController } from '#src/controllers/room'
+import { SnapshotController } from '#src/controllers/snapshot'
 import { GlbLoader } from '#src/engine/glb-loader'
 import { StageGestures } from '#src/engine/stage-gestures'
 import { StageHost } from '#src/engine/stage-host'
@@ -29,6 +30,7 @@ export const stageModule = new ContainerModule(({ bind }) => {
   bind(TOKENS.lightView).to(LightView)
   bind(TOKENS.roomController).to(RoomController)
   bind(TOKENS.cameraController).to(CameraController)
+  bind(TOKENS.snapshotController).to(SnapshotController)
   bind(TOKENS.stageScene).to(ShowroomScene)
   bind(TOKENS.stageHost).to(StageHost)
 })

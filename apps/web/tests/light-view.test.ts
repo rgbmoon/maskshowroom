@@ -70,3 +70,21 @@ it('takes a smaller shadow map on a touch screen', () => {
   expect(createLight().key.shadow.mapSize.x).toBe(4096)
   expect(createLight({ isTouchDevice: true }).key.shadow.mapSize.x).toBe(2048)
 })
+
+it('lights a snapshot from its own side and then puts the lamp back', () => {
+  const { view, key } = createLight()
+  view.root.position.y = 1.4
+  view.setFrame({ isPortrait: true, height: 1.12, fullShare: 0.5 })
+  const look = () => [view.root.position.y, ...key.position, ...key.target.position, key.angle, key.shadow.focus]
+  const before = look()
+  const lamp = { faceHeight: 1.5, position: [-1, -0.5, 4], target: [0, 0.1, -0.3], frameHeight: 0.56 } as const
+
+  expect(view.whileLit(lamp, look).slice(0, 7)).toEqual([1.5, -1, -0.5, 4, 0, 0.1, -0.3])
+  expect(look()).toEqual(before)
+
+  const fail = () => {
+    throw new Error('no picture')
+  }
+  expect(() => view.whileLit(lamp, fail)).toThrow('no picture')
+  expect(look()).toEqual(before)
+})

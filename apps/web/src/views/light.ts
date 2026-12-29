@@ -12,6 +12,7 @@ import {
   SpotLight,
 } from 'three'
 
+import type { SnapshotLight } from '#src/engine/types'
 import { disposeObject } from '#src/engine/utils'
 import { TOKENS } from '#src/tokens'
 
@@ -27,7 +28,7 @@ import {
   SHADOW_MAP_SIZE_TOUCH,
   SOFTBOXES,
 } from './constants'
-import type { LightFrame } from './types'
+import type { LightFrame, Triple } from './types'
 
 /** Свет комнаты. Ноль `root` — точка лица: свет держится маски, на какой бы высоте она ни была. */
 @injectable()
@@ -40,6 +41,7 @@ export class LightView {
   private readonly fill = new DirectionalLight('#ffffff', FILL_LIGHT.intensity)
   private readonly ambient = new HemisphereLight('#ffffff', '#ffffff', AMBIENT_INTENSITY)
   private readonly backdrop = new Color()
+  private frame: LightFrame | null = null
 
   constructor(@inject(TOKENS.isTouchDevice) isTouchDevice: boolean) {
     const { shadow } = this.key
@@ -69,15 +71,28 @@ export class LightView {
   }
 
   /** Ставит лампу под кадр. Карта тени охватывает только видимое: на большем охвате края тени рвутся. */
-  setFrame({ isPortrait, height, fullShare }: LightFrame): void {
+  setFrame(frame: LightFrame): void {
+    this.frame = frame
+    const { isPortrait, height, fullShare } = frame
     const { position, target } = isPortrait ? KEY_LIGHT.portrait : KEY_LIGHT.wide
-    const [x, y, z] = position
-    this.key.position.set(x, Math.max(KEY_LIGHT_FLOOR_MIN - this.root.position.y, y), z)
-    this.key.target.position.fromArray(target)
+    this.aim(position, target)
     this.key.target.position.y -= KEY_LIGHT.targetDrop * fullShare
+    this.open(MathUtils.lerp(KEY_LIGHT.angle.close, KEY_LIGHT.angle.full, fullShare), height)
+  }
 
-    this.key.angle = MathUtils.lerp(KEY_LIGHT.angle.close, KEY_LIGHT.angle.full, fullShare)
-    this.key.shadow.focus = (SHADOW_ANGLE.base + SHADOW_ANGLE.perMeter * height) / this.key.angle
+  /** Ставит свет для снимка, пока идёт `draw`, и возвращает как было. */
+  whileLit<T>({ faceHeight, position, target, frameHeight }: SnapshotLight, draw: () => T): T {
+    const { frame } = this
+    const height = this.root.position.y
+    this.root.position.y = faceHeight
+    this.aim(position, target)
+    this.open(KEY_LIGHT.angle.close, frameHeight)
+    try {
+      return draw()
+    } finally {
+      this.root.position.y = height
+      if (frame) this.setFrame(frame)
+    }
   }
 
   destroy(): void {
@@ -86,6 +101,16 @@ export class LightView {
     this.fill.dispose()
     this.ambient.dispose()
     disposeObject(this.surroundings)
+  }
+
+  private aim([x, y, z]: Triple, target: Triple): void {
+    this.key.position.set(x, Math.max(KEY_LIGHT_FLOOR_MIN - this.root.position.y, y), z)
+    this.key.target.position.fromArray(target)
+  }
+
+  private open(angle: number, frameHeight: number): void {
+    this.key.angle = angle
+    this.key.shadow.focus = (SHADOW_ANGLE.base + SHADOW_ANGLE.perMeter * frameHeight) / angle
   }
 }
 

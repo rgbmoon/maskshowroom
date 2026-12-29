@@ -7,7 +7,8 @@ import { FACE_HEIGHT } from '#src/controllers/constants'
 import type { FigureController } from '#src/controllers/figure'
 import type { MaskController } from '#src/controllers/mask'
 import type { RoomController } from '#src/controllers/room'
-import type { ReflectionSource, StageScene } from '#src/engine/types'
+import type { SnapshotController } from '#src/controllers/snapshot'
+import type { ReflectionSource, SnapshotSource, StageScene } from '#src/engine/types'
 import { TOKENS } from '#src/tokens'
 import type { FigureView } from '#src/views/figure'
 import type { LightView } from '#src/views/light'
@@ -24,12 +25,14 @@ export class ShowroomScene implements StageScene {
   private readonly mask: MaskController
   private readonly figure: FigureController
   private readonly room: RoomController
+  private readonly snapshot: SnapshotController
 
   constructor(
     @inject(TOKENS.cameraController) view: CameraController,
     @inject(TOKENS.maskController) mask: MaskController,
     @inject(TOKENS.figureController) figure: FigureController,
     @inject(TOKENS.roomController) room: RoomController,
+    @inject(TOKENS.snapshotController) snapshot: SnapshotController,
     @inject(TOKENS.maskView) maskView: MaskView,
     @inject(TOKENS.figureView) figureView: FigureView,
     @inject(TOKENS.roomView) roomView: RoomView,
@@ -39,6 +42,7 @@ export class ShowroomScene implements StageScene {
     this.mask = mask
     this.figure = figure
     this.room = room
+    this.snapshot = snapshot
     this.camera = view.camera
 
     figureView.face.position.y = FACE_HEIGHT
@@ -48,11 +52,12 @@ export class ShowroomScene implements StageScene {
     this.scene.add(view.turntable, roomView.root, light.root)
   }
 
-  mount(reflections: ReflectionSource): void {
+  mount(reflections: ReflectionSource, snapshots: SnapshotSource): void {
     this.view.mount()
     this.figure.mount()
     this.mask.mount()
     this.room.mount(reflections)
+    this.snapshot.mount(this.scene, reflections, snapshots)
   }
 
   restore(): void {
@@ -64,6 +69,7 @@ export class ShowroomScene implements StageScene {
   }
 
   destroy(): void {
+    this.snapshot.destroy()
     this.view.destroy()
     this.mask.destroy()
     this.figure.destroy()
