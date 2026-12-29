@@ -31,17 +31,20 @@ export const WHEEL_PAGE = 800
 export const TONE_MAPPING_PLACEHOLDER = 'vec3 CustomToneMapping( vec3 color ) { return color; }'
 
 /**
- * Кривая ярких тонов. До порога `knee` цвет не меняется совсем, выше яркость плавно сжимается к единице, а оттенок остаётся
- * прежним. Порог стоит на яркости, а не на самом сильном канале: иначе тускнели бы рыжие и жёлтые маски.
+ * Кривая ярких тонов. До порога `knee` цвет не меняется совсем, выше самый сильный канал плавно сжимается к единице, а
+ * остальные — во столько же раз. Поэтому оттенок маски остаётся прежним и ни один канал не обрезается; белыми выходят
+ * только блики, которые белы сами.
  */
 export const TONE_MAPPING = /* glsl */ `
-vec3 CustomToneMapping( vec3 color ) {
-  const float knee = 0.7;
-
-  color *= toneMappingExposure;
-  float luma = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-  if ( luma <= knee ) return color;
+float toneScale( float peak ) {
+  const float knee = 0.76;
+  if ( peak <= knee ) return 1.0;
 
   float range = 1.0 - knee;
-  return color * ( 1.0 - range * range / ( luma + range - knee ) ) / luma;
+  return ( 1.0 - range * range / ( peak + range - knee ) ) / peak;
+}
+
+vec3 CustomToneMapping( vec3 color ) {
+  color *= toneMappingExposure;
+  return color * toneScale( max( color.r, max( color.g, color.b ) ) );
 }`
