@@ -1,6 +1,6 @@
 import { configure } from 'mobx'
 import { Mesh, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
-import type { Object3D, Scene , MeshLambertMaterial} from 'three'
+import type { Object3D, Scene, MeshLambertMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { MaskController } from '#src/controllers/mask'

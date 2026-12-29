@@ -1,5 +1,5 @@
 import { injectable } from 'inversify'
-import { Box3, Group, MathUtils, Mesh, MeshStandardMaterial } from 'three'
+import { Box3, Group, MathUtils, Mesh, MeshDepthMaterial, MeshStandardMaterial } from 'three'
 import type { Material, Object3D, Texture } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
@@ -100,10 +100,16 @@ const turnAndPlace = (turned: Group, rotation: Triple): Placement => {
   return placeOnFace({ min: min.toArray(), max: max.toArray() })
 }
 
+/**
+ * У каждого меша свой материал тени. Общий материал three.js помнит текстуру прежней маски и загружает её на
+ * видеокарту снова, уже освобождённую.
+ */
 const castShadows = (root: Object3D): void => {
   root.traverse((node) => {
+    if (!(node instanceof Mesh)) return
     node.castShadow = true
     node.receiveShadow = true
+    node.customDepthMaterial = new MeshDepthMaterial()
   })
 }
 

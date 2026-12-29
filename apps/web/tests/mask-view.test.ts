@@ -177,7 +177,13 @@ describe('MaskView', () => {
 
     view.setModel(model)
 
-    expect(model.children[0]).toMatchObject({ castShadow: true, receiveShadow: true })
+    const mesh = model.children[0]
+    expect(mesh).toMatchObject({ castShadow: true, receiveShadow: true })
+
+    const freed = vi.fn()
+    mesh.customDepthMaterial?.addEventListener('dispose', freed)
+    view.setModel(null)
+    expect(freed).toHaveBeenCalledOnce()
   })
 
   it('adds the shared reflections to every mask and never frees them', () => {
