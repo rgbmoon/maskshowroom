@@ -26,8 +26,26 @@
 	encode zstd gzip
 	root * /srv
 
+	# Политика собрана из того, что делает приложение; чего в ней нет, то браузер не пустит. HSTS ставит прокси в deploy/
+	#   script-src   свои файлы; wasm-unsafe-eval — распаковщик геометрии meshopt, это WebAssembly
+	#   style-src    свои файлы; стили из кода React и three.js задают через element.style, политика это разрешает
+	#   img-src      миниатюры из API; blob: — текстуры модели там, где браузер не умеет createImageBitmap
+	#   connect-src  API и модели; blob: — текстуры модели, загрузчик читает их через fetch
+	#   form-action  формы отправляет код, сам браузер — никогда
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		# Не no-referrer: с ним браузер присылает `Origin: null`, и API отклонил бы вход и загрузку
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), display-capture=(), geolocation=(), microphone=(), payment=(), usb=()"
+	}
+
 	handle /api/* {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			# Для файлов API ставит этот заголовок сам, а он уже есть: без удаления он пришёл бы дважды
+			header_down -X-Content-Type-Options
+		}
 	}
 
 	# Имена файлов в assets содержат хэш. Отсутствующий файл — это 404, а не index.html

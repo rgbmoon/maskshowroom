@@ -1,0 +1,16 @@
+# Копия и восстановление на настоящем PostgreSQL, без сайта и его томов:
+#   docker compose -f tools/backup-check.yaml run --rm check
+
+services:
+  check:
+    image: postgres:18-alpine
+    entrypoint: ['sh', '/repo/tools/backup-check.sh']
+    network_mode: none
+    init: true
+    volumes:
+      - .:/repo/tools:ro
+      - ../apps/api/src/db/migrations:/repo/migrations:ro
+    tmpfs:
+      - /var/lib/postgresql
+      # Сюда файлы не поместятся: так проверяется нехватка места
+      - /small:size=1m
