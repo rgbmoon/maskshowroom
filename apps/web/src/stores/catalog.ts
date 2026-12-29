@@ -12,12 +12,25 @@ export class CatalogStore {
   @observable status: CatalogStatus = CATALOG_STATUS.idle
   @observable.ref items: CatalogItems = []
 
+  /** Маска, чью плитку нажали последней: к ней вернётся фокус. Экран от неё не зависит, поэтому поле обычное. */
+  lastOpenedId: string | null = null
+
   private readonly source: CatalogSource
   private request: AbortController | null = null
 
   constructor(@inject(TOKENS.showroomsApi) source: CatalogSource) {
     this.source = source
     makeObservable(this)
+  }
+
+  /** Маска из загруженного списка. */
+  find(id: string): CatalogItems[number] | undefined {
+    return this.items.find((item) => item.id === id)
+  }
+
+  /** Загружает список, если его ещё нет: между страницами сайта он остаётся прежним. */
+  async open(): Promise<void> {
+    if (this.status === CATALOG_STATUS.idle || this.status === CATALOG_STATUS.error) await this.load()
   }
 
   /** Загружает список заново; прошлая загрузка отменяется и состояние уже не меняет. */

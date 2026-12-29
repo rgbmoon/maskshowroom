@@ -12,7 +12,16 @@ import { createPng } from '../tests/fixtures/images'
 import type { Rgb } from '../tests/fixtures/images'
 import { createFaceShape } from '../tests/fixtures/shapes'
 
-export type Mask = { id: string; title: string; color: Rgb; roomColor: string; glb: Buffer<ArrayBuffer> }
+export type Mask = {
+  id: string
+  title: string
+  color: Rgb
+  roomColor: string
+  glb: Buffer<ArrayBuffer>
+  /** Снимков у маски может не быть. */
+  previewUrl?: string
+  cutoutUrl?: string
+}
 
 const idOf = (index: number) => `${String(index).repeat(8)}-1111-4111-8111-111111111111`
 
@@ -101,34 +110,42 @@ export const createDarkMask = (): Mask => ({
   glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.02, 0.05, 0.03], roughness: 0.6 }),
 })
 
-/** Чем на странице выбирают маску. */
-export const maskButton = (page: Page, title: string): Locator => page.getByRole('button', { name: title, exact: true })
+/** Чем на странице выбирают маску: плитка списка или ячейка ряда. */
+export const maskButton = (page: Page, title: string): Locator => page.getByRole('link', { name: title, exact: true })
 
-/** Выбирает маску и ждёт, пока она появится на сцене. */
+/** Название маски на её странице. */
+export const maskHeading = (page: Page, title: string): Locator =>
+  page.getByRole('heading', { level: 1, name: title, exact: true })
+
+/** Выбирает маску в списке или в ряду и ждёт, пока она появится на сцене. */
 export const showMask = async (page: Page, { title }: Mask): Promise<void> => {
-  await maskButton(page, title).click()
-  await expect(maskButton(page, title)).toHaveAttribute('aria-pressed', 'true')
-  await expectMaskReady(page)
+  // Маска уже открыта: у единственной нет ряда, и нажимать нечего
+  if (!(await maskHeading(page, title).isVisible())) await maskButton(page, title).click()
+  await expect(maskHeading(page, title)).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText(`${title} is ready.`)
 }
 
 export const expectMaskReady = async (page: Page): Promise<void> => {
-  await expect(page.getByRole('status')).toHaveText('The mask is ready.')
+  await expect(page.getByRole('status')).toHaveText(/ is ready\.$/)
 }
 
 /** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
 export const serveMasks = async (page: Page, masks: Mask[]) => {
   const requests: { showrooms: string[]; models: string[] } = { showrooms: [], models: [] }
   const links = new Map<string, Mask>()
-  const answers = { model: (route: Route, mask: Mask): Promise<void> => fulfillModel(route, mask) }
-
-  const summaries = masks.map(({ id, title, roomColor }) => ({
+  const summaries = masks.map(({ id, title, roomColor, previewUrl = null, cutoutUrl = null }) => ({
     id,
     title,
-    previewUrl: null,
-    cutoutUrl: null,
+    previewUrl,
+    cutoutUrl,
     roomColor,
   }))
-  await page.route('**/api/showrooms', (route) => route.fulfill({ json: { items: summaries } }))
+  const answers = {
+    list: (route: Route): Promise<void> => route.fulfill({ json: { items: summaries } }),
+    model: (route: Route, mask: Mask): Promise<void> => fulfillModel(route, mask),
+  }
+
+  await page.route('**/api/showrooms', (route) => answers.list(route))
   await page.route('**/api/showrooms/*', async (route) => {
     const index = masks.findIndex(({ id }) => route.request().url().endsWith(id))
     const mask = masks[index]
@@ -151,6 +168,22 @@ export const serveMasks = async (page: Page, masks: Mask[]) => {
   })
 
   return { requests, answers }
+}
+
+/** Отдаёт странице только эту долю каждой модели: подставной ответ Playwright приходит сразу целиком. */
+export const holdModels = async (page: Page, share: number): Promise<void> => {
+  await page.addInitScript((part) => {
+    const send = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const response = await send(input, init)
+      if (!(input as string).includes('/api/models/')) return response
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      const body = new ReadableStream({
+        start: (controller) => controller.enqueue(bytes.slice(0, Math.ceil(bytes.length * part))),
+      })
+      return new Response(body, { status: response.status })
+    }
+  }, share)
 }
 
 export const fulfillModel = (route: Route, { glb }: Mask): Promise<void> =>

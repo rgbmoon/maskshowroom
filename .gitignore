@@ -25,6 +25,8 @@ ROADMAP.md
 *.usdz
 *.spp
 !**/fixtures/**/*.glb
+# Фигура — не маска: модель своя, сделана кодом
+!apps/web/src/assets/figure/*.glb
 !**/fixtures/**/*.gltf
 /storage/
 *.dump

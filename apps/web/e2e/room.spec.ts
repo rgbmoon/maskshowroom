@@ -111,7 +111,7 @@ test('paints the room in the tone of the mask on the screen', async ({ page }) =
   const before = await wallColor(page)
   answers.model = (route) => route.fulfill({ status: 500, body: '' })
   await maskButton(page, blue.title).click()
-  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  await expect(page.getByRole('alert')).toContainText(`${blue.title} didn’t load`)
   await waitFrames(page, 2)
   expect(await wallColor(page)).toBe(before)
 })
@@ -148,7 +148,7 @@ test('keeps the relief of a white mask', async ({ page }) => {
   const picture = await capture(page)
   const levels: number[] = []
   for (let y = 0.37; y < 0.48; y += 0.001) {
-    for (let x = 0.44; x < 0.55; x += 0.001) levels.push(Math.min(...pixelAt(picture, x, y)))
+    for (let x = 0.515; x < 0.625; x += 0.001) levels.push(Math.min(...pixelAt(picture, x, y)))
   }
   levels.sort((a, b) => a - b)
 
@@ -211,7 +211,7 @@ test('reflects the softboxes in the lacquer', async ({ page }) => {
   await show(page, mask)
 
   // Лоб: сам лак чёрный, всё светлое на нём — отражения. Лампа бликует ниже, у носа
-  const { values, columns } = brightnessOf(await capture(page), { left: 0.45, right: 0.55, top: 0.24, bottom: 0.27 })
+  const { values, columns } = brightnessOf(await capture(page), { left: 0.525, right: 0.625, top: 0.24, bottom: 0.27 })
   const byColumn = Array.from({ length: columns }, (_, x) => {
     const column = values.filter((_, i) => i % columns === x)
     return column.reduce((sum, value) => sum + value, 0) / column.length

@@ -27,4 +27,6 @@ export const TOKENS = {
   roomController: Symbol('roomController'),
   stageGestures: Symbol('stageGestures'),
   cameraController: Symbol('cameraController'),
+  figureView: Symbol('figureView'),
+  figureController: Symbol('figureController'),
 } as const

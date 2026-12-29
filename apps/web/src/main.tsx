@@ -9,18 +9,26 @@ import { RouterProvider } from 'react-router/dom'
 
 import { HttpClient } from '#src/api/http-client'
 import { ShowroomsApi } from '#src/api/showrooms'
+import { Notice } from '#src/components/notice.tsx'
+import { Site, SiteLayout } from '#src/components/site.tsx'
 import type { StageHost } from '#src/engine/stage-host'
 import { CatalogPage } from '#src/pages/catalog.tsx'
 import { LoadErrorPage } from '#src/pages/load-error.tsx'
+import { MaskPage } from '#src/pages/mask.tsx'
 import { NotFoundPage } from '#src/pages/not-found.tsx'
+import { TermsPage } from '#src/pages/terms.tsx'
 import type { EditorStore } from '#src/stores/admin/editor'
 import type { SessionStore } from '#src/stores/admin/session'
 import type { ShowroomListStore } from '#src/stores/admin/showroom-list'
 import { CatalogStore } from '#src/stores/catalog'
 import { STAGE_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
+import { ViewStore } from '#src/stores/view'
 import { TOKENS } from '#src/tokens'
 import type { Fetch } from '#src/types'
+
+/** Пауза перед докачкой сцены там, где простоя не дождаться. */
+const PRELOAD_DELAY_MS = 1000
 
 configure({ enforceActions: 'always' })
 
@@ -37,18 +45,34 @@ container.bind(TOKENS.httpClient).to(HttpClient)
 container.bind(TOKENS.showroomsApi).to(ShowroomsApi)
 container.bind(TOKENS.catalogStore).to(CatalogStore)
 container.bind(TOKENS.maskStore).to(MaskStore)
+container.bind(TOKENS.viewStore).to(ViewStore)
 
+const catalog = container.get<CatalogStore>(TOKENS.catalogStore)
 const mask = container.get<MaskStore>(TOKENS.maskStore)
+
+const importStage = () => import('#src/scenes/stage-module')
+
+/** Заранее докачивает код сцены, когда браузеру нечем заняться: первая маска откроется быстрее. Сцену не запускает. */
+const preloadStage = (): void => {
+  // Отказ здесь не виден: код запросит страница маски и сама о нём скажет
+  const load = () => void importStage().catch(() => {})
+  // В Safari requestIdleCallback нет
+  if ('requestIdleCallback' in window) window.requestIdleCallback(load)
+  else setTimeout(load, PRELOAD_DELAY_MS)
+}
 
 let isStageRequested = false
 
-/** Сцена приходит отдельными чанками: список масок её не ждёт. Повторный вызов ничего не делает: канвас на странице один. */
+/**
+ * Сцена приходит отдельными чанками: список масок её не ждёт. Просит её страница, которой она нужна. Повторный вызов
+ * ничего не делает: канвас на странице один.
+ */
 const mountStage = async (): Promise<void> => {
   if (isStageRequested) return
   isStageRequested = true
 
   try {
-    const { stageModule } = await import('#src/scenes/stage-module')
+    const { stageModule } = await importStage()
     container.load(stageModule)
     const mounted = container.get<StageHost>(TOKENS.stageHost).mount()
     mask.setStage(mounted ? STAGE_STATUS.ready : STAGE_STATUS.unsupported)
@@ -57,6 +81,8 @@ const mountStage = async (): Promise<void> => {
     window.reportError(error)
   }
 }
+
+const requestStage = (): void => void mountStage()
 
 /** Админ-панель вместе со сторами и стилями приходит, только когда её открыли. */
 const loadAdmin = async () => {
@@ -69,7 +95,7 @@ const loadAdmin = async () => {
         list={container.get<ShowroomListStore>(TOKENS.showroomListStore)}
         editor={container.get<EditorStore>(TOKENS.editorStore)}
         mask={mask}
-        onPreviewNeeded={() => void mountStage()}
+        onPreviewNeeded={requestStage}
       />
     ),
   }
@@ -77,15 +103,35 @@ const loadAdmin = async () => {
 
 const router = createBrowserRouter([
   {
-    errorElement: <LoadErrorPage />,
+    errorElement: (
+      <Site>
+        <Notice>
+          <LoadErrorPage />
+        </Notice>
+      </Site>
+    ),
     hydrateFallbackElement: <p role="status">Loading…</p>,
     children: [
-      {
-        index: true,
-        element: <CatalogPage catalog={container.get<CatalogStore>(TOKENS.catalogStore)} mask={mask} />,
-      },
       { path: 'admin/*', lazy: loadAdmin },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <SiteLayout />,
+        children: [
+          { index: true, element: <CatalogPage catalog={catalog} onReady={preloadStage} /> },
+          {
+            path: 'masks/:id',
+            element: <MaskPage catalog={catalog} mask={mask} onStageNeeded={requestStage} />,
+          },
+          { path: 'terms', element: <TermsPage /> },
+          {
+            path: '*',
+            element: (
+              <Notice>
+                <NotFoundPage />
+              </Notice>
+            ),
+          },
+        ],
+      },
     ],
   },
 ])
@@ -95,5 +141,3 @@ createRoot(app).render(
     <RouterProvider router={router} />
   </StrictMode>
 )
-// Админ-панель просит сцену сама, когда открыта форма
-if (window.location.pathname === '/') void mountStage()

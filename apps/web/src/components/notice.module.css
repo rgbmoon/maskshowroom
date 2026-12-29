@@ -1,0 +1,44 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  min-height: 100dvh;
+  padding: calc(22px + var(--safe-top)) calc(24px + var(--safe-right)) calc(32px + var(--safe-bottom))
+    calc(24px + var(--safe-left));
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+.eyes {
+  width: 74px;
+  height: 14px;
+  flex: none;
+}
+
+.text {
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.text h1 {
+  margin-bottom: 12px;
+  font: 800 clamp(44px, 9vw, 84px) / 0.9 var(--font-display);
+  text-wrap: balance;
+}
+
+.text :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  margin-top: 22px;
+  padding: 0 22px;
+  background: var(--pale);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.text :is(a, button):focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -7px;
+}

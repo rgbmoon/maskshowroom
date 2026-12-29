@@ -2,7 +2,7 @@ import { inject, injectable } from 'inversify'
 
 import { TOKENS } from '#src/tokens'
 
-import { FRAME_DELTA_MAX } from './constants'
+import { FRAME_DELTA_MAX, FRAME_GAP_MAX } from './constants'
 import type { FrameUpdate, TickerWindow } from './types'
 
 /** Кадры сцены: идут, пока есть анимация или запрошена перерисовка. На скрытой вкладке стоят. */
@@ -13,6 +13,7 @@ export class Ticker {
   private render: (() => void) | null = null
   private frame: number | null = null
   private lastTime: number | null = null
+  private wasAnimating = false
   private dirty = false
 
   constructor(@inject(TOKENS.window) window: TickerWindow) {
@@ -57,10 +58,11 @@ export class Ticker {
     if (this.frame !== null) this.window.cancelAnimationFrame(this.frame)
     this.frame = null
     this.lastTime = null
+    this.wasAnimating = false
   }
 
   private readonly onFrame = (time: number): void => {
-    const delta = this.lastTime === null ? 0 : Math.min((time - this.lastTime) / 1000, FRAME_DELTA_MAX)
+    const delta = this.deltaAt(time)
 
     try {
       for (const update of this.updates) update(delta)
@@ -72,8 +74,15 @@ export class Ticker {
     this.dirty = false
     this.render?.()
 
-    this.lastTime = this.updates.size > 0 ? time : null
-    if (this.updates.size > 0) this.schedule()
+    this.lastTime = time
+    this.wasAnimating = this.updates.size > 0
+    if (this.wasAnimating) this.schedule()
+  }
+
+  /** Анимация, начатая сразу после другого кадра, идёт с него: движение за пальцем переходит в инерцию без остановки. */
+  private deltaAt(time: number): number {
+    const gap = this.lastTime === null ? Infinity : (time - this.lastTime) / 1000
+    return this.wasAnimating || gap <= FRAME_GAP_MAX ? Math.min(gap, FRAME_DELTA_MAX) : 0
   }
 
   private readonly onVisibilityChange = (): void => {

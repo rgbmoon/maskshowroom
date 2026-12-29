@@ -1,0 +1,347 @@
+/*
+ * Слои поверх канваса. Размеры ряда: ячейка, снимок в ней и высота. --bar — высота плашки «назад» или нижней панели,
+ * --low — сколько места снизу занимает панель вместе с полосой жестов
+ */
+.page {
+  --cell: 92px;
+  --picture: 76px;
+  --row: 124px;
+  --bar: 60px;
+  --low: var(--safe-bottom);
+  --reach: 1.6;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+
+.page[data-single] {
+  --row: 0px;
+}
+
+/* Название на стене */
+.title {
+  position: absolute;
+  top: calc(18px + var(--safe-top));
+  left: calc(18px + var(--safe-left));
+  max-width: min(46ch, 40vw);
+  color: var(--text);
+  font: 600 17px/1.25 var(--font-text);
+  overflow-wrap: anywhere;
+}
+
+.title[data-long] {
+  font-size: 15px;
+}
+
+/* Под рядом сцена уходит в чистый цвет стены: иначе подпись не прочитать на пёстрой маске */
+.fade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(var(--low) + var(--row) * var(--reach));
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--wall) 90%, transparent) calc(var(--low) + var(--row) * 0.34),
+    transparent
+  );
+}
+
+.still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(var(--lit) 30%, var(--wall) 88%);
+  color: var(--pale);
+}
+
+.still[data-empty] {
+  background: var(--ink);
+}
+
+/* Снимок стоит там, где потом встанет сама маска, и растворяется в стене со всех сторон */
+.photo,
+.blank {
+  position: absolute;
+  top: 6.5dvh;
+  left: calc(50% - 38dvh);
+  width: 72dvh;
+  height: 72dvh;
+  mask:
+    linear-gradient(90deg, transparent, #000 14% 76%, transparent) intersect,
+    linear-gradient(transparent, #000 12% 76%, transparent);
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+}
+
+.blank svg {
+  width: 52%;
+  aspect-ratio: 236 / 44.6;
+}
+
+/* «Назад» */
+.back {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: calc(var(--bar) + var(--safe-bottom));
+  padding: 0 22px var(--safe-bottom) calc(16px + var(--safe-left));
+  background: var(--ink);
+  color: var(--pale);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.back svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+@media (hover: hover) {
+  .back:hover {
+    background: var(--ink2);
+  }
+}
+
+.back:active {
+  background: var(--pale);
+  color: var(--ink);
+}
+
+/* Плашки над рядом */
+.note,
+.failure {
+  position: absolute;
+  bottom: calc(var(--low) + var(--row) + 14px);
+  left: 50%;
+  translate: -50% 0;
+  background: var(--ink);
+  color: var(--pale);
+}
+
+.page[data-single] :is(.note, .failure) {
+  bottom: calc(var(--low) + 24px);
+}
+
+/* Появляется не сразу: быстрая загрузка не должна мигать */
+.note {
+  padding: 9px 16px 10px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: appear 0.15s 0.2s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.failure {
+  width: min(340px, 86vw);
+  max-height: calc(100dvh - var(--low) - var(--row) - 28px);
+  overflow: auto;
+  padding: 22px 24px 24px;
+  font-size: 18px;
+  line-height: 1.35;
+  pointer-events: auto;
+  animation: rise 0.35s var(--ease-out) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: -50% 14px;
+  }
+}
+
+.failureTitle {
+  margin-bottom: 8px;
+  font: 750 34px/0.95 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.failure[data-long] .failureTitle {
+  font-size: 23px;
+  line-height: 1;
+}
+
+.failure button {
+  min-height: 52px;
+  margin-top: 18px;
+  padding: 0 22px;
+  background: var(--pale);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.failure button:hover {
+  background: #fff;
+}
+
+.failure button:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -7px;
+}
+
+/* Узкий десктоп, планшет и телефон: панель у нижнего края, под полосой жестов только её фон */
+@media (width < 1280px), (pointer: coarse) and (width <= 1400px) {
+  .page {
+    --cell: 104px;
+    --picture: 86px;
+    --row: 136px;
+    --bar: 64px;
+    --low: calc(var(--bar) + var(--safe-bottom));
+  }
+
+  .page::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--low);
+    background: var(--ink);
+    content: '';
+  }
+
+  .title {
+    max-width: 60vw;
+  }
+
+  .back {
+    bottom: var(--safe-bottom);
+    z-index: 1;
+    height: var(--bar);
+    padding-bottom: 0;
+  }
+}
+
+/* Телефон */
+@media (width < 600px) {
+  .page {
+    --cell: 76px;
+    --picture: 60px;
+    --row: 104px;
+    --bar: 56px;
+    --reach: 1.25;
+  }
+
+  .title {
+    top: calc(12px + var(--safe-top));
+    left: 14px;
+    max-width: calc(100% - 28px);
+    font-size: 16px;
+  }
+
+  .title[data-long] {
+    font-size: 14px;
+  }
+
+  .back {
+    width: calc(100% / 7);
+    padding: 0;
+  }
+
+  .photo,
+  .blank {
+    top: 8.6dvh;
+    left: 1.5vw;
+    width: 97vw;
+    height: 97vw;
+  }
+}
+
+@media (width < 600px) and (height <= 700px) {
+  .page {
+    --cell: 70px;
+    --picture: 52px;
+    --row: 92px;
+    --bar: 50px;
+  }
+}
+
+/* Телефон боком: «назад» и ряд под левой рукой, нижней панели нет */
+@media (height <= 500px) and (orientation: landscape) {
+  .page {
+    --cell: 78px;
+    --picture: 62px;
+    --row: 0px;
+    --low: 0px;
+  }
+
+  .page::after,
+  .fade {
+    display: none;
+  }
+
+  .title {
+    top: 12px;
+    left: calc(92px + var(--safe-left));
+    max-width: 34vw;
+    font-size: 15px;
+  }
+
+  .title[data-long] {
+    font-size: 13px;
+  }
+
+  .back {
+    top: 0;
+    bottom: auto;
+    width: calc(78px + var(--safe-left));
+    height: 52px;
+    padding: 0 0 0 var(--safe-left);
+  }
+
+  .page :is(.note, .failure) {
+    bottom: calc(14px + var(--safe-bottom));
+  }
+
+  .failure {
+    max-height: calc(100dvh - 28px);
+    padding: 16px 20px 18px;
+    font-size: 16px;
+  }
+
+  .photo,
+  .blank {
+    top: 6.5dvh;
+    left: calc(50% - 38dvh);
+    width: 72dvh;
+    height: 72dvh;
+  }
+}
+
+/* Имя остаётся программам чтения с экрана */
+@media (width < 600px), (height <= 500px) and (orientation: landscape) {
+  .back span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

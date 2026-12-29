@@ -1,7 +1,16 @@
 import { ShaderChunk } from 'three'
 import type { BufferGeometry, Material, Object3D, Skeleton, Texture, TextureSource } from 'three'
 
-import { TONE_MAPPING, TONE_MAPPING_PLACEHOLDER } from './constants'
+import {
+  TONE_MAPPING,
+  TONE_MAPPING_PLACEHOLDER,
+  WHEEL_LINE,
+  WHEEL_PAGE,
+  WHEEL_PINCH_RATE,
+  WHEEL_RATE,
+  WHEEL_STEP_MAX,
+} from './constants'
+import type { GesturePoint } from './types'
 
 /**
  * Ставит свою кривую вместо пустой `CustomToneMapping`. Вызывается до первой отрисовки: собранный шейдер уже не
@@ -55,3 +64,12 @@ const texturesOf = (material: Material): Texture[] => Object.values(material).fi
 
 const isTexture = (value: unknown): value is Texture =>
   typeof value === 'object' && value !== null && 'isTexture' in value
+
+export const distanceBetween = (a: GesturePoint, b: GesturePoint): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** Во сколько раз приблизить по событию колеса. Щипок на трекпаде браузер присылает колесом с `ctrlKey`. */
+export const wheelFactor = ({ deltaY, deltaMode, ctrlKey }: WheelEvent): number => {
+  const pixels = deltaY * [1, WHEEL_LINE, WHEEL_PAGE][deltaMode]
+  const step = -pixels * (ctrlKey ? WHEEL_PINCH_RATE : WHEEL_RATE)
+  return Math.exp(Math.min(WHEEL_STEP_MAX, Math.max(-WHEEL_STEP_MAX, step)))
+}

@@ -21,6 +21,10 @@ export class MaskStore {
   @observable.ref showroom: MaskContent | null = null
   /** Маска, которая сейчас на экране: пока грузится следующая и при ошибке это прежняя. По ней красится комната. */
   @observable.ref shown: MaskContent | null = null
+  /** Чья маска на экране. `null`, когда экран пуст или на нём модель без публичной записи. */
+  @observable shownId: string | null = null
+  /** Выбор, который не загрузился. Помним его и после возврата к маске на экране, до следующей загрузки. */
+  @observable failedId: string | null = null
   /** Посадка, которую меняют на лету; `null` — посадка из данных маски. */
   @observable.ref fit: MaskFit | null = null
 
@@ -39,21 +43,30 @@ export class MaskStore {
     return this.stage === STAGE_STATUS.loading || this.stage === STAGE_STATUS.ready
   }
 
-  /** Выбирает маску. Повторный выбор той же маски ничего не меняет, а после ошибки загружает её заново. */
+  /**
+   * Выбирает маску. Повторный выбор той же маски ничего не меняет, а после ошибки загружает её заново. Выбор маски,
+   * которая ещё на экране, только отменяет загрузку следующей или забирает выбор у той, что не загрузилась.
+   */
   @action
   async select(id: string): Promise<void> {
     if (!this.canShow) return
     if (id === this.selectedId && this.status !== MASK_STATUS.error) return
 
+    if (id === this.shownId) {
+      this.keepShown()
+      return
+    }
+
+    this.failedId = null
     this.selectedId = id
     this.fit = null
     this.linkRenewed = false
     await this.fetchShowroom(id)
   }
 
-  /** Загружает выбранную маску заново после ошибки. */
+  /** Загружает заново маску, которая не загрузилась. */
   async retry(): Promise<void> {
-    if (this.selectedId !== null) await this.select(this.selectedId)
+    if (this.failedId !== null) await this.select(this.failedId)
   }
 
   /** Показывает модель без публичной записи. Повторный вызов загружает её заново. */
@@ -63,6 +76,8 @@ export class MaskStore {
 
     this.request?.abort()
     this.selectedId = null
+    this.shownId = null
+    this.failedId = null
     this.fit = null
     this.progress = 0
     this.status = MASK_STATUS.loading
@@ -83,6 +98,8 @@ export class MaskStore {
     this.selectedId = null
     this.showroom = null
     this.shown = null
+    this.shownId = null
+    this.failedId = null
     this.fit = null
     this.status = MASK_STATUS.idle
   }
@@ -103,12 +120,13 @@ export class MaskStore {
     if (!this.isLoading(showroom)) return
 
     this.shown = showroom
+    this.shownId = this.selectedId
     this.status = MASK_STATUS.ready
   }
 
   @action
   reportError(showroom: MaskContent): void {
-    if (this.isLoading(showroom)) this.status = MASK_STATUS.error
+    if (this.isLoading(showroom)) this.fail()
   }
 
   /**
@@ -119,7 +137,7 @@ export class MaskStore {
   async reportExpired(showroom: MaskContent): Promise<void> {
     if (!this.isLoading(showroom)) return
     if (this.linkRenewed || this.selectedId === null) {
-      this.status = MASK_STATUS.error
+      this.fail()
       return
     }
 
@@ -145,10 +163,23 @@ export class MaskStore {
     } catch {
       // Причину посетителю не показываем: ему доступен только повтор
       if (request.signal.aborted) return
-      runInAction(() => {
-        this.status = MASK_STATUS.error
-      })
+      this.fail()
     }
+  }
+
+  @action
+  private fail(): void {
+    this.failedId = this.selectedId
+    this.status = MASK_STATUS.error
+  }
+
+  private keepShown(): void {
+    this.request?.abort()
+    this.selectedId = this.shownId
+    // Данные отменённой загрузки: сцена бросит её файл, а маску на экране не тронет
+    this.showroom = null
+    this.progress = 0
+    this.status = MASK_STATUS.ready
   }
 
   private isLoading(showroom: MaskContent): boolean {
