@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '#src/zod'
 
 /** Коды ошибок API: по ним веб выбирает текст, сообщение сервера посетителю не показываем. */
 export const ERROR_CODE = {

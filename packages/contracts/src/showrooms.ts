@@ -1,8 +1,7 @@
-import { z } from 'zod'
-
 import { TITLE_MAX_LENGTH } from '#src/constants'
 import { idSchema, printableSchema } from '#src/ids'
 import { adminModelShape, maskFitSchema, modelLinkSchema, roomColorSchema } from '#src/models'
+import { z } from '#src/zod'
 
 const titleSchema = printableSchema.trim().min(1).max(TITLE_MAX_LENGTH)
 

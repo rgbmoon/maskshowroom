@@ -44,19 +44,23 @@ store() {
 add_mask() {
   store images "миниатюра $1"
   image=$stored
+  store models "лёгкая маска $1"
+  light=$stored
   store models "маска $1 $(head -c 60000 /dev/urandom | od -An -tx1)"
   query "
     with model as (
-      insert into models (sha256, size_bytes, room_color, preview_sha256) values ('$stored', 1, '#aabbcc', '$image')
+      insert into models (sha256, size_bytes, room_color, preview_sha256, light_sha256, light_size_bytes)
+      values ('$stored', 1, '#aabbcc', '$image', '$light', 1)
       returning id
     ) insert into showrooms (title, model_id) select '$1', id from model"
 }
 
 # База и файлы одной строкой: одинаковый отпечаток — одинаковый сайт
 site() {
-  query 'select title, sha256, preview_sha256 from showrooms join models on models.id = model_id order by title' >"$WORK/site"
+  query 'select title, sha256, light_sha256, preview_sha256 from showrooms join models on models.id = model_id order by title' >"$WORK/site"
   query 'select login, password_hash from admin_users' >>"$WORK/site"
-  for file in $(query 'select sha256 from models' | sed 's/^/models\//') $(query 'select preview_sha256 from models' | sed 's/^/images\//'); do
+  for file in $(query 'select sha256 from models union select light_sha256 from models' | sed 's/^/models\//') \
+    $(query 'select preview_sha256 from models' | sed 's/^/images\//'); do
     [ "$(sha256sum <"$DATA_DIR/$file" | cut -d ' ' -f 1)" = "${file##*/}" ] || echo "испорчен $file"
   done >>"$WORK/site"
   sha256sum <"$WORK/site"
@@ -110,7 +114,7 @@ previous=$(site)
 expect 'с флагом заменяет базу целиком' restore --replace
 expect 'и возвращает тот же сайт' same_site "$original"
 expect 'лишней таблицы нет' [ "$(query "select to_regclass('newer') is null")" = t ]
-expect 'старые файлы на месте' [ "$(ls "$DATA_DIR/models" | wc -l)" -eq $((MASK_COUNT + 1)) ]
+expect 'старые файлы на месте' [ "$(ls "$DATA_DIR/models" | wc -l)" -eq $(((MASK_COUNT + 1) * 2)) ]
 
 echo 'Запущенный API'
 echo '127.0.0.1 api' >>/etc/hosts

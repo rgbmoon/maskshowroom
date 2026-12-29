@@ -1,6 +1,5 @@
-import { z } from 'zod'
-
 import { idSchema, sha256Schema } from '#src/ids'
+import { z } from '#src/zod'
 
 /** Цвет комнаты вокруг маски, `#rrggbb`. Сервер считает его по текстурам модели при загрузке. */
 export const roomColorSchema = z.string().regex(/^#[\da-f]{6}$/)
