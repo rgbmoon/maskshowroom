@@ -1,4 +1,5 @@
-import type { Page, Route } from '@playwright/test'
+import { expect } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 
 import { oklchToHex } from '#src/utils/oklch'
 import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
@@ -99,6 +100,20 @@ export const createDarkMask = (): Mask => ({
   title: 'Dark',
   glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.02, 0.05, 0.03], roughness: 0.6 }),
 })
+
+/** Чем на странице выбирают маску. */
+export const maskButton = (page: Page, title: string): Locator => page.getByRole('button', { name: title, exact: true })
+
+/** Выбирает маску и ждёт, пока она появится на сцене. */
+export const showMask = async (page: Page, { title }: Mask): Promise<void> => {
+  await maskButton(page, title).click()
+  await expect(maskButton(page, title)).toHaveAttribute('aria-pressed', 'true')
+  await expectMaskReady(page)
+}
+
+export const expectMaskReady = async (page: Page): Promise<void> => {
+  await expect(page.getByRole('status')).toHaveText('The mask is ready.')
+}
 
 /** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
 export const serveMasks = async (page: Page, masks: Mask[]) => {

@@ -5,17 +5,23 @@ import { contrastRatio, hexToOklch, oklchToHex } from '#src/utils/oklch'
 import { createPalette } from '#src/utils/palette'
 
 import { installGlProbe, waitFrames } from './gl-probe'
-import { createDarkMask, createLacquerMask, createMasks, createShellMask, createWhiteMask, serveMasks } from './masks'
+import {
+  createDarkMask,
+  createLacquerMask,
+  createMasks,
+  createShellMask,
+  createWhiteMask,
+  maskButton,
+  serveMasks,
+  showMask,
+} from './masks'
 import type { Mask } from './masks'
 import { capture } from './screen'
 import type { Picture } from './screen'
 
-const button = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true })
-
-const show = async (page: Page, { title }: Mask) => {
-  await button(page, title).click()
-  await expect(button(page, title)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('status')).toHaveText('The mask is ready.')
+/** Показывает маску и ждёт кадра с ней: дальше страницу снимают. */
+const show = async (page: Page, mask: Mask) => {
+  await showMask(page, mask)
   await waitFrames(page, 2)
 }
 
@@ -104,7 +110,7 @@ test('paints the room in the tone of the mask on the screen', async ({ page }) =
   // Новая маска не загрузилась: на экране прежняя, и комната прежняя
   const before = await wallColor(page)
   answers.model = (route) => route.fulfill({ status: 500, body: '' })
-  await button(page, blue.title).click()
+  await maskButton(page, blue.title).click()
   await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
   await waitFrames(page, 2)
   expect(await wallColor(page)).toBe(before)

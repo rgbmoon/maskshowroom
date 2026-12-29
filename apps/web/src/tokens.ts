@@ -6,6 +6,7 @@ export const TOKENS = {
   showroomsApi: Symbol('showroomsApi'),
   catalogStore: Symbol('catalogStore'),
   maskStore: Symbol('maskStore'),
+  viewStore: Symbol('viewStore'),
   authApi: Symbol('authApi'),
   adminShowroomsApi: Symbol('adminShowroomsApi'),
   adminModelsApi: Symbol('adminModelsApi'),
@@ -24,4 +25,6 @@ export const TOKENS = {
   roomView: Symbol('roomView'),
   lightView: Symbol('lightView'),
   roomController: Symbol('roomController'),
+  stageGestures: Symbol('stageGestures'),
+  cameraController: Symbol('cameraController'),
 } as const
