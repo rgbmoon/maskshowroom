@@ -13,7 +13,7 @@ import type { Material, Object3D, Texture } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
 
-import { NO_CORRECTION } from './constants'
+import { MASK_SHADOW_MESH, NO_CORRECTION, SHADOW_LAYER } from './constants'
 import type { FitCorrection, Placement, Triple } from './types'
 import { placeOnFace } from './utils'
 
@@ -105,18 +105,35 @@ const turnAndPlace = (turned: Group, rotation: Triple): Placement => {
   // `Box3` обновляет узлы по одному, а вершинам со скелетом нужны сразу все кости
   turned.updateMatrixWorld(true)
 
-  const { min, max } = new Box3().setFromObject(turned, true)
+  const { min, max } = boundsOf(turned)
   return placeOnFace({ min: min.toArray(), max: max.toArray() })
 }
 
+/** Габариты видимой маски. Копия для тени упрощена: у маски с ней и без неё посадка должна совпасть. */
+const boundsOf = (root: Object3D): Box3 => {
+  const copy = findShadowCopy(root)
+  const parent = copy?.parent
+  copy?.removeFromParent()
+  const bounds = new Box3().setFromObject(root, true)
+  if (copy) parent?.add(copy)
+  return bounds
+}
+
+/** Лёгкая копия маски, которую сервер кладёт в модель для тени. У лёгких масок и старых файлов её нет. */
+const findShadowCopy = (root: Object3D): Object3D | undefined => root.getObjectByName(MASK_SHADOW_MESH)
+
 /** Готовит маску к свету комнаты. Внешний вид материалов автора не меняется. */
 const prepare = (root: Object3D): void => {
+  const copy = findShadowCopy(root)
+  // На экран копия не попадает: её видит только лампа
+  copy?.layers.set(SHADOW_LAYER)
+
   root.traverse((node) => {
     if (!(node instanceof Mesh)) return
-    node.castShadow = true
-    node.receiveShadow = true
+    node.castShadow = !copy || node === copy
+    node.receiveShadow = node !== copy
     // Общий материал тени three.js помнит текстуру прежней маски и загружает её на видеокарту снова, уже освобождённую
-    node.customDepthMaterial = new MeshDepthMaterial()
+    if (node.castShadow) node.customDepthMaterial = new MeshDepthMaterial()
 
     for (const material of materialsOf(node as Mesh)) {
       // Обычно тень отбрасывают обратные грани, и у модели без толщины её не было бы

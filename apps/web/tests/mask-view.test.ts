@@ -2,8 +2,10 @@ import {
   Bone,
   Box3,
   BoxGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
+  Layers,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -15,9 +17,10 @@ import {
 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
+import { SHADOW_LAYER } from '#src/views/constants'
 import { MaskView } from '#src/views/mask'
 import { placeOnFace } from '#src/views/utils'
-import { DEFAULT_MASK_FIT } from '@maskshowroom/contracts/constants'
+import { DEFAULT_MASK_FIT, SHADOW_NODE_NAME } from '@maskshowroom/contracts/constants'
 
 const NO_FIT = DEFAULT_MASK_FIT
 
@@ -207,5 +210,64 @@ describe('MaskView', () => {
 
     view.setModel(unlit)
     expect(unlit.material.envMap).toBeNull()
+  })
+})
+
+describe('MaskView with a copy for the shadow', () => {
+  /** Маска 26 × 12 × 10 и копия, которая заметно больше: так видно, кого из них измеряют. */
+  const createPair = () => {
+    const model = createBox([0, 0, 0], [26, 12, 10])
+    const copy = new Mesh(new BoxGeometry(60, 60, 60), new MeshStandardMaterial())
+    copy.name = SHADOW_NODE_NAME
+    model.add(copy)
+    return { model, copy, mask: model.children[0] as Mesh }
+  }
+
+  it('casts the shadow with the copy only and shows the mask only', () => {
+    const view = new MaskView()
+    const { model, copy, mask } = createPair()
+
+    view.setModel(model)
+
+    expect(mask).toMatchObject({ castShadow: false, receiveShadow: true })
+    expect(copy).toMatchObject({ castShadow: true, receiveShadow: false })
+    // Обычная камера видит нулевой слой, лампа — ещё и слой тени
+    const [camera, lamp] = [new Layers(), new Layers()]
+    lamp.enable(SHADOW_LAYER)
+    expect([mask, copy].map(({ layers }) => layers.test(camera))).toEqual([true, false])
+    expect(copy.layers.test(lamp)).toBe(true)
+    // Тень бросают обе стороны: у маски без толщины обратных граней нет
+    expect(copy.material.shadowSide).toBe(DoubleSide)
+  })
+
+  it('fits the mask by its own size and keeps the copy in its place', () => {
+    const view = new MaskView()
+    const { model, copy, mask } = createPair()
+    const place = () => {
+      view.root.updateMatrixWorld(true)
+      return [mask, copy].map((mesh) => new Box3().setFromObject(mesh, true).getSize(new Vector3()).x)
+    }
+
+    view.setModel(model)
+    expect(place()).toEqual([expect.closeTo(0.26, 6), expect.closeTo(0.6, 6)])
+
+    view.setFit({ ...NO_FIT, rotation: [0, 0, 90] })
+    // 12 × 26 × 10 после поворота: масштаб задаёт высота
+    expect(place()).toEqual([expect.closeTo((0.24 * 12) / 26, 6), expect.closeTo((0.24 * 60) / 26, 6)])
+    expect(copy.parent).toBe(model)
+  })
+
+  it('frees the copy together with the mask', () => {
+    const view = new MaskView()
+    const { model, copy } = createPair()
+    view.setModel(model)
+    const freed = vi.fn()
+    for (const resource of [copy.geometry, copy.material, copy.customDepthMaterial!]) {
+      resource.addEventListener('dispose', freed)
+    }
+
+    view.setModel(null)
+
+    expect(freed).toHaveBeenCalledTimes(3)
   })
 })

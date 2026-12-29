@@ -77,6 +77,9 @@ export const SOFTBOXES = [
 /** Слой мешей, которые видит только проход тени: на экран они не попадают. */
 export const SHADOW_LAYER = 1
 
+/** Лёгкая копия маски, которая бросает тень вместо неё. Так её называет сервер: `SHADOW_NODE_NAME` в контрактах. */
+export const MASK_SHADOW_MESH = 'mask_shadow'
+
 /** Кости фигуры и их предки. В модели они называются так же, а оси у всех мировые. */
 export const BONE_PARENTS = {
   hips: null,
