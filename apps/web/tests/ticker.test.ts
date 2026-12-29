@@ -87,6 +87,18 @@ describe('Ticker', () => {
     expect(window.frame()).toBe(false)
   })
 
+  it('starts an animation from the previous frame when it has just been drawn', () => {
+    const { window, ticker } = createTicker()
+    ticker.invalidate()
+    window.frame(1000)
+    const deltas: number[] = []
+
+    ticker.add((delta) => deltas.push(delta))
+    window.frame(1016)
+
+    expect(deltas).toEqual([0.016])
+  })
+
   it('stands still on a hidden page and catches up when it is shown', () => {
     const { window, ticker, render } = createTicker()
 
