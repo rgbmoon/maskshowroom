@@ -129,4 +129,4 @@ export const ROOM_NEUTRAL_HUE = 70
  * Разрешённая светлота: тёмный и светлый отрезки. Между ними плохо читается и светлый, и тёмный текст. У тёмного
  * отрезка есть запас: стена под светом сцены ещё светлее.
  */
-export const ROOM_LIGHTNESS = { min: 0.45, darkMax: 0.51, lightMin: 0.62, max: 0.78 } as const
+export const ROOM_LIGHTNESS = { min: 0.45, darkMax: 0.5, lightMin: 0.62, max: 0.78 } as const

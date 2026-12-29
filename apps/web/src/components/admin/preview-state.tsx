@@ -4,7 +4,7 @@ import type { EditorStore } from '#src/stores/admin/editor'
 import { MASK_STATUS, STAGE_STATUS } from '#src/stores/constants'
 import type { MaskStore } from '#src/stores/mask'
 
-import { FailureNotice } from './failure-notice'
+import { FailureNotice } from './failure-notice.tsx'
 
 /** Что происходит на сцене рядом с формой. */
 export const PreviewState = observer(function PreviewState({ editor, mask }: { editor: EditorStore; mask: MaskStore }) {
