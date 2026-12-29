@@ -27,6 +27,32 @@ export type TickerWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimati
 /** Шаг анимации; `delta` — секунды с прошлого кадра. */
 export type FrameUpdate = (delta: number) => void
 
+/** Что делает посетитель на сцене. Расстояния — CSS-пиксели, время — секунды. */
+export type GestureHandlers = {
+  /** Палец или кнопка мыши легли на сцену. */
+  onGrab: () => void
+  /** Один палец сдвинулся вправо на `dx` и вниз на `dy`. */
+  onDrag: (dx: number, dy: number) => void
+  /** Последний палец отпущен; `speed` — скорость вправо в этот момент. */
+  onRelease: (speed: number) => void
+  /** Два пальца развели в `factor` раз. */
+  onPinch: (factor: number) => void
+  onPinchEnd: () => void
+  /** Колесо или щипок на трекпаде: приблизить в `factor` раз. Конца у этого жеста нет. */
+  onWheel: (factor: number) => void
+  onDoubleTap: () => void
+}
+
+/** Точка экрана и время события, мс. */
+export type GesturePoint = {
+  readonly x: number
+  readonly y: number
+  readonly time: number
+}
+
+/** Та часть `window`, по которой жесты узнают, что окно потеряло фокус. */
+export type GestureWindow = Pick<Window, 'addEventListener'>
+
 /** Где лежит модель и сколько байтов ждать. */
 export type ModelFile = {
   readonly url: string

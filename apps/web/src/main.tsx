@@ -19,6 +19,7 @@ import type { ShowroomListStore } from '#src/stores/admin/showroom-list'
 import { CatalogStore } from '#src/stores/catalog'
 import { STAGE_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
+import { ViewStore } from '#src/stores/view'
 import { TOKENS } from '#src/tokens'
 import type { Fetch } from '#src/types'
 
@@ -37,6 +38,7 @@ container.bind(TOKENS.httpClient).to(HttpClient)
 container.bind(TOKENS.showroomsApi).to(ShowroomsApi)
 container.bind(TOKENS.catalogStore).to(CatalogStore)
 container.bind(TOKENS.maskStore).to(MaskStore)
+container.bind(TOKENS.viewStore).to(ViewStore)
 
 const mask = container.get<MaskStore>(TOKENS.maskStore)
 
