@@ -111,6 +111,8 @@ test('puts the pictures of a new mask on the site and shows them in the list', a
 })
 
 test('changes nothing on the screen while it takes the pictures', async ({ page }) => {
+  // Живая фигура шевелится и сама, а здесь важно, что кадр не меняет съёмка
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const { api, red } = await setup(page)
   const { id } = api.add(red)
   await page.goto(`/admin/${id}`)
@@ -173,7 +175,8 @@ test('takes the full mask while the copy for phones is on the stage', async ({ p
   const { api, red, green } = await setup(page)
   const { id } = api.add(red, 'Red', { light: green })
   await page.goto(`/admin/${id}`)
-  await page.getByRole('radio', { name: 'Phone' }).check({ force: true })
+  await page.locator('label', { hasText: 'Phone' }).click()
+  await expect(page.getByRole('radio', { name: 'Phone' })).toBeChecked()
   await expect.poll(() => findColor(page, green.color)).not.toBeNull()
 
   await takeButton(page).click()

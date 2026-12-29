@@ -83,7 +83,8 @@ test('says what is fine, what was fixed, and shows the copy for phones', async (
   await expect.poll(() => centerOf(green.color)).toBeLessThan(shifted - 0.02)
 
   await page.keyboard.press('Shift+Tab')
-  await version(page, 'Desktop').check({ force: true })
+  await page.locator('label', { hasText: 'Desktop' }).click()
+  await expect(version(page, 'Desktop')).toBeChecked()
   await expect.poll(() => findColor(page, red.color)).not.toBeNull()
 })
 
