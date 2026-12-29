@@ -142,6 +142,23 @@ describe('FigureView', () => {
     expect(placeOf(view.face).y).toBeCloseTo(before.y - 0.05, 6)
   })
 
+  it('stands still for a picture and moves on from the same place, even when the picture fails', () => {
+    const view = new FigureView()
+    view.setModel(createFigure(), FIGURE_RIG)
+    const still = placeOf(view.face)
+    view.setOffsets(offsetsOf({ drop: 0.05, chest: 0.3 }))
+    const moved = placeOf(view.face)
+
+    expect(view.whileStill(() => placeOf(view.face))).toEqual(still)
+    expect(placeOf(view.face)).toEqual(moved)
+
+    const fail = () => {
+      throw new Error('no picture')
+    }
+    expect(() => view.whileStill(fail)).toThrow('no picture')
+    expect(placeOf(view.face)).toEqual(moved)
+  })
+
   it('refuses a model without a bone and keeps the previous one', () => {
     const view = new FigureView()
     const [model, broken] = [createFigure(), createFigure()]

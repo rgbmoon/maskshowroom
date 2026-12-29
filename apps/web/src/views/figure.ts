@@ -30,6 +30,7 @@ export class FigureView {
 
   private readonly color = new Color()
   private figure: Figure | null = null
+  private offsets = STILL_BODY
   private isShown = false
 
   constructor() {
@@ -82,6 +83,7 @@ export class FigureView {
 
   /** Двигает тело относительно стойки. */
   setOffsets(offsets: BodyOffsets): void {
+    this.offsets = offsets
     if (!this.figure) return
     const { bones, stance } = this.figure
     const { hips, rotations } = solveBody(stance, offsets)
@@ -94,6 +96,17 @@ export class FigureView {
     }
     // На вдохе грудь глубже
     bones.chest.scale.set(1 + offsets.breath * 0.004, 1, 1 + offsets.breath * 0.012)
+  }
+
+  /** Ставит тело в стойку, пока идёт `draw`, и возвращает как было: снимок не зависит от движения фигуры. */
+  whileStill<T>(draw: () => T): T {
+    const { offsets } = this
+    this.setOffsets(STILL_BODY)
+    try {
+      return draw()
+    } finally {
+      this.setOffsets(offsets)
+    }
   }
 
   destroy(): void {
