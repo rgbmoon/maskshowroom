@@ -26,7 +26,7 @@ const createStage = (width: number, height: number, { turn, tilt = 0, zoom = 0, 
   const [mask, figure, room, store] = [new MaskView(), new FigureView(), new RoomView(), new ViewStore()]
   // Без движения вид встаёт на место сразу
   const window = { matchMedia: (query: string) => ({ matches: query.includes('reduced') }) as MediaQueryList }
-  const light = new LightView(window)
+  const light = new LightView(false)
   const ticker = { add: vi.fn(), invalidate: vi.fn() }
   const gestures = { start: vi.fn(), stop: vi.fn() }
   type Controllers = ConstructorParameters<typeof ShowroomScene>

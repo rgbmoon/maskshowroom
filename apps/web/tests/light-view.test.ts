@@ -5,10 +5,8 @@ import { expect, it } from 'vitest'
 import { KEY_LIGHT_FLOOR_MIN } from '#src/views/constants'
 import { LightView } from '#src/views/light'
 
-const createLight = ({ isTouch = false } = {}) => {
-  const view = new LightView({
-    matchMedia: (query) => ({ matches: isTouch && query.includes('coarse') }) as MediaQueryList,
-  })
+const createLight = ({ isTouchDevice = false } = {}) => {
+  const view = new LightView(isTouchDevice)
   const find = <T extends Light>(type: new () => T): T => view.root.children.find((child) => child instanceof type) as T
   return { view, key: find(SpotLight), fill: find(DirectionalLight) }
 }
@@ -70,5 +68,5 @@ it.each([true, false])('never puts the lamp under the floor, portrait: %s', (isP
 
 it('takes a smaller shadow map on a touch screen', () => {
   expect(createLight().key.shadow.mapSize.x).toBe(4096)
-  expect(createLight({ isTouch: true }).key.shadow.mapSize.x).toBe(2048)
+  expect(createLight({ isTouchDevice: true }).key.shadow.mapSize.x).toBe(2048)
 })

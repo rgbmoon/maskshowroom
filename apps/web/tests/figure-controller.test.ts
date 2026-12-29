@@ -21,7 +21,7 @@ type Load = ModelLoadOptions & { file: ModelFile; resolve: (model: Object3D) => 
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
-const setup = ({ isTouch = false } = {}) => {
+const setup = ({ isTouchDevice = false } = {}) => {
   const loads: Load[] = []
   const loader = {
     load: (file: ModelFile, options: ModelLoadOptions) =>
@@ -44,8 +44,7 @@ const setup = ({ isTouch = false } = {}) => {
   const run = (seconds: number) => {
     for (let time = 0; time < seconds && updates.size > 0; time += 0.1) for (const update of updates) update(0.1)
   }
-  const window = { matchMedia: (query: string) => ({ matches: isTouch && query.includes('coarse') }) as MediaQueryList }
-  const controller = new FigureController(store, loader, view, room, ticker, window)
+  const controller = new FigureController(store, loader, view, room, ticker, isTouchDevice)
   controller.mount()
 
   const colorOf = (model: Object3D) =>
@@ -72,10 +71,10 @@ describe('FigureController', () => {
   })
 
   it.each([
-    { isTouch: false, url: FIGURE_URL.desktop },
-    { isTouch: true, url: FIGURE_URL.touch },
-  ])('takes the light model on a touch screen: $isTouch', ({ isTouch, url }) => {
-    const { loads } = setup({ isTouch })
+    { isTouchDevice: false, url: FIGURE_URL.desktop },
+    { isTouchDevice: true, url: FIGURE_URL.touch },
+  ])('takes the light model on a touch screen: $isTouchDevice', ({ isTouchDevice, url }) => {
+    const { loads } = setup({ isTouchDevice })
 
     expect(loads.map(({ file }) => file.url)).toEqual([url])
   })

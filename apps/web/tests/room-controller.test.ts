@@ -24,7 +24,7 @@ const setup = () => {
   const loads: { resolve: (model: Object3D) => void; reject: (error: Error) => void }[] = []
   const loader = { load: () => new Promise<Object3D>((resolve, reject) => loads.push({ resolve, reject })) }
   const [room, mask] = [new RoomView(), new MaskView()]
-  const light = new LightView({ matchMedia: () => ({ matches: false }) as MediaQueryList })
+  const light = new LightView(false)
   const colorOf = () => `#${(room.root.material as MeshLambertMaterial).color.getHexString()}`
 
   const baked: Texture[] = []

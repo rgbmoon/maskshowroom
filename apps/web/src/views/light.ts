@@ -27,7 +27,7 @@ import {
   SHADOW_MAP_SIZE_TOUCH,
   SOFTBOXES,
 } from './constants'
-import type { LightFrame, LightWindow } from './types'
+import type { LightFrame } from './types'
 
 /** Свет комнаты. Ноль `root` — точка лица: свет держится маски, на какой бы высоте она ни была. */
 @injectable()
@@ -41,11 +41,10 @@ export class LightView {
   private readonly ambient = new HemisphereLight('#ffffff', '#ffffff', AMBIENT_INTENSITY)
   private readonly backdrop = new Color()
 
-  constructor(@inject(TOKENS.window) window: LightWindow) {
-    const isTouch = window.matchMedia('(pointer: coarse)').matches
+  constructor(@inject(TOKENS.isTouchDevice) isTouchDevice: boolean) {
     const { shadow } = this.key
     this.key.castShadow = true
-    shadow.mapSize.setScalar(isTouch ? SHADOW_MAP_SIZE_TOUCH : SHADOW_MAP_SIZE)
+    shadow.mapSize.setScalar(isTouchDevice ? SHADOW_MAP_SIZE_TOUCH : SHADOW_MAP_SIZE)
     shadow.camera.near = SHADOW.near
     shadow.camera.far = SHADOW.far
     shadow.radius = SHADOW.radius

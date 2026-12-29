@@ -106,7 +106,7 @@ export const createViewStage = ({ width = 1440, height = 900, isMaskShown = true
   const ticker = new Ticker(window)
   const mask = observable<{ shown: MaskContent | null }>({ shown: isMaskShown ? MASK : null }, {}, { deep: false })
   const store = new ViewStore()
-  const light = new LightView(window)
+  const light = new LightView(false)
   const gestures = new StageGestures(hands.element, hands.window)
   const controller = new CameraController(store, mask, gestures, light, ticker, window)
   const { camera, turntable } = controller

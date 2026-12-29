@@ -32,9 +32,6 @@ export type LightFrame = {
   readonly fullShare: number
 }
 
-/** Та часть `window`, по которой свет узнаёт телефон. */
-export type LightWindow = Pick<Window, 'matchMedia'>
-
 /** Сторона фигуры, а не зрителя: левая — со стороны +X. */
 export type Side = 'L' | 'R'
 

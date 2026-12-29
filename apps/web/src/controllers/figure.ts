@@ -37,7 +37,7 @@ export class FigureController extends LiveController {
     @inject(TOKENS.figureView) view: FigureView,
     @inject(TOKENS.roomView) room: RoomView,
     @inject(TOKENS.ticker) ticker: Pick<Ticker, 'add' | 'invalidate'>,
-    @inject(TOKENS.window) window: Pick<Window, 'matchMedia'>
+    @inject(TOKENS.isTouchDevice) isTouchDevice: boolean
   ) {
     super()
     this.store = store
@@ -45,7 +45,7 @@ export class FigureController extends LiveController {
     this.view = view
     this.room = room
     this.ticker = ticker
-    this.url = window.matchMedia('(pointer: coarse)').matches ? FIGURE_URL.touch : FIGURE_URL.desktop
+    this.url = isTouchDevice ? FIGURE_URL.touch : FIGURE_URL.desktop
   }
 
   mount(): void {
