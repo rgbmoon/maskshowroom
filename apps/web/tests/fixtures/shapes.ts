@@ -14,8 +14,11 @@ const isFace = (x: number, y: number) => Math.abs(x) ** 2.4 + Math.abs(y) ** 2.4
 const depthAt = (x: number, y: number) =>
   0.75 - 0.75 * (0.6 * x * x + 0.4 * y * y) + 0.35 * Math.exp(-((x / 0.14) ** 2) - ((y + 0.1) / 0.25) ** 2)
 
-/** Личина с двумя сквозными глазами: тонкое замкнутое тело в кубе от -1 до 1, лицом к +Z. */
-export const createFaceShape = (): BufferGeometry => {
+/**
+ * Личина с двумя сквозными глазами в кубе от -1 до 1, лицом к +Z: тонкое замкнутое тело, а с `isShell` — только
+ * лицевая поверхность, без толщины и изнанки.
+ */
+export const createFaceShape = ({ isShell = false } = {}): BufferGeometry => {
   const positions: number[] = []
   const indices: number[] = []
   const isFilled = (column: number, row: number) =>
@@ -53,6 +56,7 @@ export const createFaceShape = (): BufferGeometry => {
       ]
       const [front, back] = grids.map((grid) => corners.map(([x, y]) => grid[y * (COLUMNS + 1) + x]))
       addQuad(front)
+      if (isShell) continue
       addQuad([...back].reverse())
 
       const neighbours = [

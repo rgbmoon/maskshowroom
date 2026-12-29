@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { hexToOklch } from '#src/utils/oklch'
+import { contrastRatio, hexToOklch, oklchToHex } from '#src/utils/oklch'
+import { createPalette } from '#src/utils/palette'
 
 import { installGlProbe, waitFrames } from './gl-probe'
-import { createLacquerMask, createMasks, serveMasks } from './masks'
+import { createLacquerMask, createMasks, createShellMask, createWhiteMask, serveMasks } from './masks'
 import type { Mask } from './masks'
 import { capture } from './screen'
 import type { Picture } from './screen'
@@ -24,11 +25,19 @@ const pixelAt = ({ width, height, data }: Picture, x: number, y: number) => {
   return [...data.subarray(start, start + 3)]
 }
 
+const toHex = (color: number[]) =>
+  `#${color.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
+
+/** Средний цвет полосы: `left` и `width` — доли ширины, `top` — доля высоты. */
+const averageColor = (picture: Picture, left: number, top: number, width: number): string => {
+  const pixels = Array.from({ length: 200 }, (_, i) =>
+    pixelAt(picture, left + (width * (i % 40)) / 40, top + Math.floor(i / 40) / picture.height)
+  )
+  return toHex([0, 1, 2].map((channel) => pixels.reduce((sum, pixel) => sum + pixel[channel], 0) / pixels.length))
+}
+
 /** Стена под маской: туда не достают ни тень, ни край светового пятна. */
-const wallColor = async (page: Page) =>
-  `#${pixelAt(await capture(page), 0.5, 0.9)
-    .map((channel) => channel.toString(16).padStart(2, '0'))
-    .join('')}`
+const wallColor = async (page: Page) => toHex(pixelAt(await capture(page), 0.5, 0.9))
 
 /** Стена того же тона, что у маски; под светом она чуть светлее. */
 const expectTone = (actual: string, roomColor: string) => {
@@ -101,24 +110,66 @@ test('paints the room in the tone of the mask on the screen', async ({ page }) =
   expect(await wallColor(page)).toBe(before)
 })
 
-test('throws a sharp shadow with both eyes open on the wall', async ({ page }) => {
+for (const mask of [createLacquerMask(), createShellMask()]) {
+  test(`throws a sharp shadow with both eyes open on the wall: ${mask.title}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveMasks(page, [mask])
+    await page.goto('/')
+    await show(page, mask)
+
+    // Свет слева и снизу: тень справа от маски и выше неё
+    const area = brightnessOf(await capture(page), { left: 0.63, right: 0.99, top: 0.02, bottom: 0.6 })
+
+    const shadow = area.values.filter((value) => value < 0.6).length / area.values.length
+    expect(shadow).toBeGreaterThan(0.1)
+    expect(shadow).toBeLessThan(0.6)
+    const eyes = lightIslands(area).filter((size) => size > 100)
+    expect(eyes).toHaveLength(2)
+    // Чёткий край: точек между светом и тенью мало
+    const edge = area.values.filter((value) => value > 0.6 && value < 0.8).length / area.values.length
+    expect(edge).toBeLessThan(0.03)
+  })
+}
+
+test('keeps the relief of a white mask', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const mask = createLacquerMask()
+  const mask = createWhiteMask()
   await serveMasks(page, [mask])
   await page.goto('/')
   await show(page, mask)
 
-  // Свет слева и снизу: тень справа от маски и выше неё
-  const area = brightnessOf(await capture(page), { left: 0.63, right: 0.99, top: 0.02, bottom: 0.6 })
+  // Нос и щёки, ниже прорезей глаз
+  const picture = await capture(page)
+  const levels: number[] = []
+  for (let y = 0.37; y < 0.48; y += 0.001) {
+    for (let x = 0.44; x < 0.55; x += 0.001) levels.push(Math.min(...pixelAt(picture, x, y)))
+  }
+  levels.sort((a, b) => a - b)
 
-  const shadow = area.values.filter((value) => value < 0.6).length / area.values.length
-  expect(shadow).toBeGreaterThan(0.1)
-  expect(shadow).toBeLessThan(0.6)
-  const eyes = lightIslands(area).filter((size) => size > 100)
-  expect(eyes).toHaveLength(2)
-  // Чёткий край: точек между светом и тенью мало
-  const edge = area.values.filter((value) => value > 0.6 && value < 0.8).length / area.values.length
-  expect(edge).toBeLessThan(0.03)
+  const white = levels.filter((level) => level === 255).length / levels.length
+  const at = (share: number) => levels[Math.floor(share * levels.length)]
+  expect(white).toBeLessThan(0.02)
+  expect(at(0.5) - at(0.02)).toBeGreaterThan(10)
+})
+
+test('keeps the text readable on the brightest spot of a dark wall', async ({ page }) => {
+  // Самая светлая из тёмных стен и тон, у которого контраст с белым наименьший
+  const mask = createLacquerMask(oklchToHex({ l: 0.5, c: 0.135, h: 150 }))
+  await serveMasks(page, [mask])
+  await page.goto('/')
+
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await show(page, mask)
+    const picture = await capture(page)
+    // Слева от маски, где лампа ближе всего; среднее по пятну убирает шум
+    const spots = Array.from({ length: 20 }, (_, i) => averageColor(picture, 0.02, i / 20 + 0.01, 0.12))
+    const { text } = createPalette(mask.roomColor)
+    for (const spot of spots) expect(contrastRatio(text, spot)).toBeGreaterThanOrEqual(4.5)
+  }
 })
 
 test('reflects the softboxes in the lacquer', async ({ page }) => {

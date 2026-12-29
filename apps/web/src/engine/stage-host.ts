@@ -1,5 +1,5 @@
 import { inject, injectable } from 'inversify'
-import { NoToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
+import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
 
 import { TOKENS } from '#src/tokens'
 
@@ -38,8 +38,8 @@ export class StageHost {
 
     this.renderer = new WebGLRenderer({ canvas, context })
     this.renderer.outputColorSpace = SRGBColorSpace
-    // Цвета комнаты рассчитаны без тональной компрессии
-    this.renderer.toneMapping = NoToneMapping
+    // Сжимает только яркое: светлая маска не выгорает. Точный цвет держат материалы с `toneMapped = false`
+    this.renderer.toneMapping = NeutralToneMapping
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
     this.reflections = new ReflectionBaker(this.renderer)

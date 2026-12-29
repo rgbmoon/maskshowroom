@@ -75,6 +75,23 @@ export const createLacquerMask = (roomColor = oklchToHex({ l: 0.72, c: 0.09, h: 
   glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0, 0, 0], roughness: 0.15 }),
 })
 
+/** Та же личина без толщины: одна поверхность, видимая только спереди. */
+export const createShellMask = (): Mask => ({
+  ...createLacquerMask(),
+  id: idOf(6),
+  title: 'Shell',
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape({ isShell: true }), roughness: 0.6 }),
+})
+
+/** Почти белая личина: на ней первой пропадает рельеф. */
+export const createWhiteMask = (): Mask => ({
+  ...createLacquerMask(oklchToHex({ l: 0.76, c: 0.012, h: 70 })),
+  id: idOf(7),
+  title: 'White',
+  color: [255, 255, 255],
+  glb: createGlb({ size: [0.2, 0.24, 0.1], shape: createFaceShape(), baseColor: [0.9, 0.9, 0.9], roughness: 0.5 }),
+})
+
 /** Подставной API. Ссылка на модель каждый раз новая, как у сервера. */
 export const serveMasks = async (page: Page, masks: Mask[]) => {
   const requests: { showrooms: string[]; models: string[] } = { showrooms: [], models: [] }

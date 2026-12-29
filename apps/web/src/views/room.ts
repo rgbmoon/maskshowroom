@@ -7,7 +7,8 @@ import { createCyclorama } from './utils'
 @injectable()
 export class RoomView {
   readonly root: Mesh
-  private readonly material = new MeshLambertMaterial()
+  // Цвет стены рассчитан, тональная компрессия его сдвинула бы. Шум скрывает ступени на плавном градиенте
+  private readonly material = new MeshLambertMaterial({ toneMapped: false, dithering: true })
 
   constructor() {
     this.root = new Mesh(createCyclorama(), this.material)

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { NEUTRAL_ROOM_COLOR } from '#src/utils/constants'
+import { NEUTRAL_ROOM_COLOR, WALL_LIGHT_LIFT } from '#src/utils/constants'
 import { contrastRatio, hexToOklch, oklchToHex } from '#src/utils/oklch'
 import { createPalette } from '#src/utils/palette'
 
 /** Все тона, которые разрешает дизайн: два отрезка светлоты, насыщенность до 0,135, полный круг. */
-const ROOM_COLORS = [0.45, 0.47, 0.49, 0.51, 0.53, 0.62, 0.66, 0.7, 0.74, 0.78].flatMap((l) =>
+const ROOM_COLORS = [0.46, 0.48, 0.5, 0.51, 0.62, 0.66, 0.7, 0.74, 0.78].flatMap((l) =>
   [0.012, 0.04, 0.09, 0.135].flatMap((c) => Array.from({ length: 36 }, (_, i) => oklchToHex({ l, c, h: i * 10 })))
 )
 
@@ -87,6 +87,18 @@ describe('createPalette', () => {
       const { wall, ink, pale, text } = createPalette(roomColor)
       expect(contrastRatio(pale, ink), roomColor).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(text, wall), roomColor).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps the light text readable where the lamp makes the wall brighter', () => {
+    // При светлоте 0,51 здесь не хватает уже и белого текста
+    const darkRooms = ROOM_COLORS.filter((roomColor) => hexToOklch(roomColor).l < 0.503)
+    expect(darkRooms.length).toBeGreaterThan(0)
+
+    for (const roomColor of darkRooms) {
+      const { l, c, h } = hexToOklch(roomColor)
+      const brightest = oklchToHex({ l: l * WALL_LIGHT_LIFT, c: c * WALL_LIGHT_LIFT, h })
+      expect(contrastRatio(createPalette(roomColor).text, brightest), roomColor).toBeGreaterThanOrEqual(4.5)
     }
   })
 

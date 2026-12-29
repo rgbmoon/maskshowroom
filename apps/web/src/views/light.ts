@@ -83,7 +83,7 @@ export class LightView {
 
 const createSoftboxes = (): Mesh[] =>
   SOFTBOXES.map(({ brightness, size: [width, height], position }) => {
-    const material = new MeshBasicMaterial({ color: new Color().setScalar(brightness) })
+    const material = new MeshBasicMaterial({ color: new Color().setScalar(brightness), toneMapped: false })
     const softbox = new Mesh(new PlaneGeometry(width, height), material)
     softbox.position.fromArray(position)
     softbox.lookAt(0, 0, 0)

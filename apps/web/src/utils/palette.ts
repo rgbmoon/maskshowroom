@@ -1,4 +1,4 @@
-import { DARK_TEXT_LIGHTNESS, TEXT_CONTRAST } from './constants'
+import { DARK_TEXT_LIGHTNESS, TEXT_CONTRAST, WALL_LIGHT_LIFT } from './constants'
 import { contrastRatio, hexToOklch, oklchToHex } from './oklch'
 import type { Palette } from './types'
 
@@ -11,12 +11,15 @@ export const createPalette = (roomColor: string): Palette => {
   const ink = { l: 0.22, c: Math.min(0.055, c * 0.5) }
   const pale = { l: 0.95, c: Math.min(0.03, c * 0.25) }
 
-  /** На стене у границ разрешённой светлоты обычным цветам не хватает контраста: сдвигаем светлоту, пока не хватит. */
+  // Светлому тексту труднее всего там, где стена под лампой светлее всего, тёмному — на самом цвете стены
+  const wallBehindText = isLight ? roomColor : colorOf(l * WALL_LIGHT_LIFT, c * WALL_LIGHT_LIFT)
+
+  /** У границ разрешённой светлоты обычным цветам не хватает контраста: сдвигаем светлоту, пока не хватит. */
   const readableOnWall = (): string => {
     const { l: start, c: chroma } = isLight ? ink : pale
     let lightness = start
     let color = colorOf(lightness, chroma)
-    while (contrastRatio(color, roomColor) < TEXT_CONTRAST && lightness > 0 && lightness < 1) {
+    while (contrastRatio(color, wallBehindText) < TEXT_CONTRAST && lightness > 0 && lightness < 1) {
       lightness += isLight ? -0.01 : 0.01
       color = colorOf(lightness, chroma)
     }

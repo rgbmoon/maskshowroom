@@ -120,6 +120,8 @@ test('reports an error when the renewed link is refused too', async ({ page }) =
 })
 
 test('does not grow the video memory over 20 changes and keeps the canvas', async ({ page }) => {
+  // Двадцать смен с программной отрисовкой занимают большую часть обычного лимита
+  test.setTimeout(90_000)
   const masks = [...(await createMasks(page)), createLacquerMask(), createLitMask()]
   await serveMasks(page, masks)
   await installGlProbe(page)

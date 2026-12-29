@@ -1,5 +1,14 @@
 import { injectable } from 'inversify'
-import { Box3, Group, MathUtils, Mesh, MeshDepthMaterial, MeshStandardMaterial } from 'three'
+import {
+  Box3,
+  DoubleSide,
+  Group,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  MeshDepthMaterial,
+  MeshStandardMaterial,
+} from 'three'
 import type { Material, Object3D, Texture } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
@@ -44,7 +53,7 @@ export class MaskView {
     this.applyCorrection(fit)
     if (turned && placement) {
       this.attach(turned, placement)
-      castShadows(turned)
+      prepare(turned)
       reflect(turned, this.reflections)
     }
     if (previous) {
@@ -100,25 +109,32 @@ const turnAndPlace = (turned: Group, rotation: Triple): Placement => {
   return placeOnFace({ min: min.toArray(), max: max.toArray() })
 }
 
-/**
- * У каждого меша свой материал тени. Общий материал three.js помнит текстуру прежней маски и загружает её на
- * видеокарту снова, уже освобождённую.
- */
-const castShadows = (root: Object3D): void => {
+/** Готовит маску к свету комнаты. Внешний вид материалов автора не меняется. */
+const prepare = (root: Object3D): void => {
   root.traverse((node) => {
     if (!(node instanceof Mesh)) return
     node.castShadow = true
     node.receiveShadow = true
+    // Общий материал тени three.js помнит текстуру прежней маски и загружает её на видеокарту снова, уже освобождённую
     node.customDepthMaterial = new MeshDepthMaterial()
+
+    for (const material of materialsOf(node as Mesh)) {
+      // Обычно тень отбрасывают обратные грани, и у модели без толщины её не было бы
+      material.shadowSide = DoubleSide
+      // Цвет без освещения уже окончательный
+      if (material instanceof MeshBasicMaterial) material.toneMapped = false
+    }
   })
 }
 
-/** Из материала автора меняется только карта отражений. Материалу без освещения она не нужна. */
+/** Материалу без освещения карта отражений не нужна. */
 const reflect = (root: Object3D, reflections: Texture | null): void => {
   root.traverse((node) => {
     if (!(node instanceof Mesh)) return
-    for (const material of [node.material as Material | Material[]].flat()) {
+    for (const material of materialsOf(node as Mesh)) {
       if (material instanceof MeshStandardMaterial) material.envMap = reflections
     }
   })
 }
+
+const materialsOf = ({ material }: Mesh): Material[] => [material].flat()
