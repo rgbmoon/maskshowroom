@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { hexToOklch } from '#src/utils/oklch'
+
+import { installGlProbe, waitFrames } from './gl-probe'
+import { createLacquerMask, createMasks, serveMasks } from './masks'
+import type { Mask } from './masks'
+import { capture } from './screen'
+import type { Picture } from './screen'
+
+const button = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true })
+
+const show = async (page: Page, { title }: Mask) => {
+  await button(page, title).click()
+  await expect(button(page, title)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status')).toHaveText('The mask is ready.')
+  await waitFrames(page, 2)
+}
+
+/** Точка снимка по долям ширины и высоты: каналы от 0 до 255. */
+const pixelAt = ({ width, height, data }: Picture, x: number, y: number) => {
+  const start = (Math.floor(y * height) * width + Math.floor(x * width)) * 4
+  return [...data.subarray(start, start + 3)]
+}
+
+/** Стена под маской: туда не достают ни тень, ни край светового пятна. */
+const wallColor = async (page: Page) =>
+  `#${pixelAt(await capture(page), 0.5, 0.9)
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('')}`
+
+/** Стена того же тона, что у маски; под светом она чуть светлее. */
+const expectTone = (actual: string, roomColor: string) => {
+  const [wall, tone] = [hexToOklch(actual), hexToOklch(roomColor)]
+  expect(wall.l - tone.l).toBeGreaterThan(-0.02)
+  expect(wall.l - tone.l).toBeLessThan(0.07)
+  expect(Math.abs(wall.c - tone.c)).toBeLessThan(0.025)
+  expect(Math.abs(((wall.h - tone.h + 540) % 360) - 180)).toBeLessThan(8)
+}
+
+/** Яркость точек области от 0 до 1, где 1 — освещённая стена. */
+const brightnessOf = (picture: Picture, area: { left: number; right: number; top: number; bottom: number }) => {
+  const { width, height, data } = picture
+  const brightness = (start: number) => data[start] + data[start + 1] + data[start + 2]
+  const wall = brightness((Math.floor(0.9 * height) * width + Math.floor(0.5 * width)) * 4)
+
+  const [left, right] = [Math.floor(area.left * width), Math.floor(area.right * width)]
+  const [top, bottom] = [Math.floor(area.top * height), Math.floor(area.bottom * height)]
+  const values = Array.from({ length: (right - left) * (bottom - top) }, (_, i) => {
+    const [x, y] = [left + (i % (right - left)), top + Math.floor(i / (right - left))]
+    return brightness((y * width + x) * 4) / wall
+  })
+  return { values, columns: right - left }
+}
+
+/** Размеры светлых островов, со всех сторон окружённых тенью. */
+const lightIslands = ({ values, columns }: ReturnType<typeof brightnessOf>): number[] => {
+  const rows = values.length / columns
+  const isLit = values.map((value) => value > 0.75)
+  const islands: number[] = []
+
+  for (let start = 0; start < isLit.length; start++) {
+    if (!isLit[start]) continue
+    isLit[start] = false
+    const queue = [start]
+    let isEnclosed = true
+    for (const index of queue) {
+      const [x, y] = [index % columns, Math.floor(index / columns)]
+      if (x === 0 || y === 0 || x === columns - 1 || y === rows - 1) {
+        isEnclosed = false
+        continue
+      }
+      for (const next of [index - 1, index + 1, index - columns, index + columns]) {
+        if (!isLit[next]) continue
+        isLit[next] = false
+        queue.push(next)
+      }
+    }
+    if (isEnclosed) islands.push(queue.length)
+  }
+  return islands
+}
+
+test('paints the room in the tone of the mask on the screen', async ({ page }) => {
+  const [red, green, blue] = await createMasks(page)
+  const { answers } = await serveMasks(page, [red, green, blue])
+  await page.goto('/')
+
+  for (const mask of [red, green]) {
+    await show(page, mask)
+    expectTone(await wallColor(page), mask.roomColor)
+  }
+
+  // Новая маска не загрузилась: на экране прежняя, и комната прежняя
+  const before = await wallColor(page)
+  answers.model = (route) => route.fulfill({ status: 500, body: '' })
+  await button(page, blue.title).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load the mask.')
+  await waitFrames(page, 2)
+  expect(await wallColor(page)).toBe(before)
+})
+
+test('throws a sharp shadow with both eyes open on the wall', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const mask = createLacquerMask()
+  await serveMasks(page, [mask])
+  await page.goto('/')
+  await show(page, mask)
+
+  // Свет слева и снизу: тень справа от маски и выше неё
+  const area = brightnessOf(await capture(page), { left: 0.63, right: 0.99, top: 0.02, bottom: 0.6 })
+
+  const shadow = area.values.filter((value) => value < 0.6).length / area.values.length
+  expect(shadow).toBeGreaterThan(0.1)
+  expect(shadow).toBeLessThan(0.6)
+  const eyes = lightIslands(area).filter((size) => size > 100)
+  expect(eyes).toHaveLength(2)
+  // Чёткий край: точек между светом и тенью мало
+  const edge = area.values.filter((value) => value > 0.6 && value < 0.8).length / area.values.length
+  expect(edge).toBeLessThan(0.03)
+})
+
+test('reflects the softboxes in the lacquer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const mask = createLacquerMask()
+  await serveMasks(page, [mask])
+  await page.goto('/')
+  await show(page, mask)
+
+  // Лоб и щёки: сам лак чёрный, всё светлое на нём — отражения
+  const { values } = brightnessOf(await capture(page), { left: 0.42, right: 0.58, top: 0.25, bottom: 0.55 })
+
+  const glare = values.filter((value) => value > 0.3 && value < 0.9).length / values.length
+  expect(glare).toBeGreaterThan(0.03)
+})
+
+test('brings the room, the shadow and the reflections back after a lost context', async ({ page }) => {
+  const mask = createLacquerMask()
+  await serveMasks(page, [mask])
+  await installGlProbe(page)
+  await page.goto('/')
+  await show(page, mask)
+  const before = await capture(page)
+
+  await page.evaluate(() => window.glProbe.loseContext())
+  await expect.poll(async () => changedShare(before, await capture(page))).toBeGreaterThan(0.5)
+  await page.evaluate(() => window.glProbe.restoreContext())
+
+  await expect.poll(async () => changedShare(before, await capture(page))).toBeLessThan(0.0005)
+})
+
+/** Доля точек, которые заметно изменились. */
+const changedShare = (before: Picture, after: Picture): number => {
+  let changed = 0
+  for (let i = 0; i < before.data.length; i += 4) {
+    if ([0, 1, 2].some((channel) => Math.abs(before.data[i + channel] - after.data[i + channel]) > 4)) changed += 1
+  }
+  return changed / (before.data.length / 4)
+}

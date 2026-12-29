@@ -1,45 +1,63 @@
 import { inject, injectable } from 'inversify'
-import { Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three'
+import { PerspectiveCamera, Scene } from 'three'
 
 import type { MaskController } from '#src/controllers/mask'
-import type { StageScene } from '#src/engine/types'
+import type { RoomController } from '#src/controllers/room'
+import type { ReflectionSource, StageScene } from '#src/engine/types'
 import { TOKENS } from '#src/tokens'
+import type { LightView } from '#src/views/light'
 import type { MaskView } from '#src/views/mask'
+import type { RoomView } from '#src/views/room'
 
-import { BACKGROUND_COLOR, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, FRAMED_BOX } from './constants'
-import { cameraDistance } from './utils'
+import { CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, FACE_HEIGHT, MASK_TURN } from './constants'
+import { closeFrame } from './utils'
 
-/** Сцена шоурума: маска, неподвижная камера и временный простой свет. */
+/** Сцена шоурума: маска в комнате своего цвета, свет и камера. */
 @injectable()
 export class ShowroomScene implements StageScene {
   readonly scene = new Scene()
   readonly camera = new PerspectiveCamera(CAMERA_FOV, 1, CAMERA_NEAR, CAMERA_FAR)
 
   private readonly mask: MaskController
+  private readonly room: RoomController
+  private readonly light: LightView
 
-  constructor(@inject(TOKENS.maskController) mask: MaskController, @inject(TOKENS.maskView) maskView: MaskView) {
+  constructor(
+    @inject(TOKENS.maskController) mask: MaskController,
+    @inject(TOKENS.roomController) room: RoomController,
+    @inject(TOKENS.maskView) maskView: MaskView,
+    @inject(TOKENS.roomView) roomView: RoomView,
+    @inject(TOKENS.lightView) light: LightView
+  ) {
     this.mask = mask
-    this.scene.background = new Color(BACKGROUND_COLOR)
-    this.scene.add(maskView.root, ...createLights())
+    this.room = room
+    this.light = light
+
+    maskView.root.position.y = FACE_HEIGHT
+    maskView.root.rotation.y = MASK_TURN
+    light.root.position.y = FACE_HEIGHT
+    this.scene.add(maskView.root, roomView.root, light.root)
   }
 
-  mount(): void {
+  mount(reflections: ReflectionSource): void {
     this.mask.mount()
+    this.room.mount(reflections)
+  }
+
+  restore(): void {
+    this.room.restore()
   }
 
   resize(width: number, height: number): void {
+    const frame = closeFrame(width / height)
+    this.light.setFrame(frame)
     this.camera.aspect = width / height
-    this.camera.position.set(0, FRAMED_BOX.centerY, cameraDistance(this.camera.aspect))
+    this.camera.position.set(0, FACE_HEIGHT + frame.centerY, frame.distance)
     this.camera.updateProjectionMatrix()
   }
 
   destroy(): void {
     this.mask.destroy()
+    this.room.destroy()
   }
-}
-
-const createLights = () => {
-  const key = new DirectionalLight('#ffffff', 2.5)
-  key.position.set(0.6, 0.9, 1.2)
-  return [new HemisphereLight('#ffffff', '#8d8478', 1.6), key]
 }

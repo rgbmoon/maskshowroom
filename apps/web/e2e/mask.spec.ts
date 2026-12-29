@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { drawCalls, installGlProbe, liveObjects, waitFrames } from './gl-probe'
-import { createLitMask, createMasks, fulfillModel, serveMasks } from './masks'
+import { createLacquerMask, createLitMask, createMasks, fulfillModel, serveMasks } from './masks'
 import type { Mask } from './masks'
 import { findColor } from './screen'
 
@@ -40,7 +40,8 @@ test('shows the chosen mask whole, in its own colors, on any screen', async ({ p
       expect(area.right).toBeLessThan(0.98)
       expect(area.top).toBeGreaterThan(0.02)
       expect(area.bottom).toBeLessThan(0.98)
-      expect(area.share).toBeGreaterThan(0.05)
+      // Ширина кадра зависит от экрана, высота почти постоянна: по ней видно, что маска не потерялась
+      expect(area.bottom - area.top).toBeGreaterThan(0.17)
     }
   }
   expect(await isOnScreen(page, red)).toBe(false)
@@ -119,7 +120,7 @@ test('reports an error when the renewed link is refused too', async ({ page }) =
 })
 
 test('does not grow the video memory over 20 changes and keeps the canvas', async ({ page }) => {
-  const masks = [...(await createMasks(page)), createLitMask()]
+  const masks = [...(await createMasks(page)), createLacquerMask(), createLitMask()]
   await serveMasks(page, masks)
   await installGlProbe(page)
   await page.goto('/')

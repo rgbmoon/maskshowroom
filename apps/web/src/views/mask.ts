@@ -1,6 +1,6 @@
 import { injectable } from 'inversify'
-import { Box3, Group, MathUtils } from 'three'
-import type { Object3D } from 'three'
+import { Box3, Group, MathUtils, Mesh, MeshStandardMaterial } from 'three'
+import type { Material, Object3D, Texture } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
 
@@ -22,6 +22,7 @@ export class MaskView {
   /** Узел с поворотом, внутри него модель. */
   private turned: Group | null = null
   private fit: FitCorrection = NO_CORRECTION
+  private reflections: Texture | null = null
 
   constructor() {
     this.root.add(this.correction)
@@ -41,8 +42,16 @@ export class MaskView {
     previous?.removeFromParent()
     this.turned = turned
     this.applyCorrection(fit)
-    if (turned && placement) this.attach(turned, placement)
-    if (previous) disposeObject(previous)
+    if (turned && placement) {
+      this.attach(turned, placement)
+      castShadows(turned)
+      reflect(turned, this.reflections)
+    }
+    if (previous) {
+      // Карта отражений общая: вместе с материалами прежней маски она не освобождается
+      reflect(previous, null)
+      disposeObject(previous)
+    }
   }
 
   /** Меняет поправки к посадке. Габариты пересчитываются, только когда меняется поворот. */
@@ -54,6 +63,12 @@ export class MaskView {
     // Габариты считаются вне сцены: там на модель действуют посадка и место лица
     this.turned.removeFromParent()
     this.attach(this.turned, turnAndPlace(this.turned, fit.rotation))
+  }
+
+  /** Меняет карту отражений у текущей и следующих масок. Память карты освобождает тот, кто её сделал. */
+  setReflections(reflections: Texture | null): void {
+    this.reflections = reflections
+    if (this.turned) reflect(this.turned, reflections)
   }
 
   destroy(): void {
@@ -83,4 +98,21 @@ const turnAndPlace = (turned: Group, rotation: Triple): Placement => {
 
   const { min, max } = new Box3().setFromObject(turned, true)
   return placeOnFace({ min: min.toArray(), max: max.toArray() })
+}
+
+const castShadows = (root: Object3D): void => {
+  root.traverse((node) => {
+    node.castShadow = true
+    node.receiveShadow = true
+  })
+}
+
+/** Из материала автора меняется только карта отражений. Материалу без освещения она не нужна. */
+const reflect = (root: Object3D, reflections: Texture | null): void => {
+  root.traverse((node) => {
+    if (!(node instanceof Mesh)) return
+    for (const material of [node.material as Material | Material[]].flat()) {
+      if (material instanceof MeshStandardMaterial) material.envMap = reflections
+    }
+  })
 }

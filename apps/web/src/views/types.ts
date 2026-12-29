@@ -18,3 +18,13 @@ export type FitCorrection = {
   readonly offset: Triple
   readonly rotation: Triple
 }
+
+/** Кадр глазами света: от него зависят место лампы и охват тени. */
+export type LightFrame = {
+  readonly isPortrait: boolean
+  /** Высота кадра у маски, метры. */
+  readonly height: number
+}
+
+/** Та часть `window`, по которой свет узнаёт телефон. */
+export type LightWindow = Pick<Window, 'matchMedia'>
