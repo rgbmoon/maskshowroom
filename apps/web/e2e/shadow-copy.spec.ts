@@ -51,6 +51,7 @@ test('takes the shadow from the copy and does not show the copy itself', async (
 
   const without = await shootPage(page, mask)
   const together = await shootPage(page, withCopy(mask, ball))
+  const controls = await page.getByRole('button', { name: 'Full figure' }).boundingBox()
 
   // Стена справа от маски: тень личины сменилась тенью шара, и стало светлее
   const { width, height } = without
@@ -63,7 +64,10 @@ test('takes the shadow from the copy and does not show the copy itself', async (
       if (shift < -40) darker += 1
     }
   }
-  expect(lighter / (width * height)).toBeGreaterThan(0.01)
+  // Кадр вписан в место над кнопками: насколько оно ниже экрана, настолько мельче и маска с тенью
+  const scale = (controls?.y ?? 0) / height
+  expect(scale).toBeGreaterThan(0.8)
+  expect(lighter / (width * height * scale ** 2)).toBeGreaterThan(0.01)
   expect(darker).toBeLessThan(lighter)
 
   // Белый шар в прорезях чёрной личины был бы виден: там по-прежнему только фигура
