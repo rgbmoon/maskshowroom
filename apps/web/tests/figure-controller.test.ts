@@ -37,7 +37,9 @@ const setup = ({ isTouchDevice = false } = {}) => {
   const ticker = {
     invalidate,
     // Обещание то же, что у `invalidate`: будет кадр
-    renew: vi.fn(() => invalidate()),
+    renew: vi.fn(() => {
+      invalidate()
+    }),
     isIdleAllowed: true,
     add: (update: (delta: number) => void) => {
       updates.add(update)
