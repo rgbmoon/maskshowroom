@@ -1,0 +1,90 @@
+# Чем сайт в проверке отличается от настоящего сервера: данные в памяти, нет портов наружу и свои секреты. Остальное —
+# образы, лимиты, права, сети и настройки прокси — приходит из compose.yaml и compose.prod.yaml. Пути — от корня
+# репозитория.
+
+# Имена переменных свои: значения из настоящего .env Compose поставил бы выше файла проверки
+x-database: &database postgres://maskshowroom:${SITE_CHECK_PASSWORD}@db:5432/maskshowroom
+
+# Контейнеры живут в пространстве процессов `keeper`: когда он выходит, система останавливает и их
+x-kept: &kept
+  pid: service:keeper
+  # На сервере упавший контейнер поднялся бы снова, а здесь падение должно быть видно
+  restart: 'no'
+
+services:
+  keeper:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    command: ['node', '/tools/keeper.mjs']
+    volumes: ['./tools/site-check:/tools:ro']
+    networks: [edge]
+    init: true
+    restart: 'no'
+
+  check-env:
+    environment:
+      POSTGRES_PASSWORD: ${SITE_CHECK_PASSWORD}
+      SESSION_SECRET: ${SITE_CHECK_SECRET}
+      SITE_ADDRESS: site.internal
+
+  db:
+    <<: *kept
+    environment:
+      POSTGRES_PASSWORD: ${SITE_CHECK_PASSWORD}
+    volumes: !reset []
+    tmpfs: ['/var/lib/postgresql:uid=70,gid=70']
+
+  migrate:
+    environment:
+      DATABASE_URL: *database
+
+  # Команда из README.md. Терминал для неё изображает программа `script`
+  admin:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    command: ['node', '/tools/create-admin.mjs']
+    environment:
+      DATABASE_URL: *database
+    volumes: ['./tools/site-check:/tools:ro']
+    networks: [data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: 'no'
+
+  api:
+    <<: *kept
+    # Та же программа, а журнал заодно пишется в файл
+    command: ['sh', '-c', 'node dist/main.js 2>&1 | tee /journal/api.log']
+    environment:
+      DATABASE_URL: *database
+      SESSION_SECRET: ${SITE_CHECK_SECRET}
+    volumes: !override ['journal:/journal']
+    # Маски занимают здесь память самого API, поэтому проверка берёт небольшие
+    tmpfs: ['/data:uid=1000,gid=1000']
+
+  web:
+    <<: *kept
+    ports: !reset []
+
+  proxy:
+    <<: *kept
+    scale: 1
+    # Для адреса в зоне .internal Caddy выпускает сертификат сам и в интернет за ним не ходит
+    environment:
+      SITE_ADDRESS: site.internal
+    ports: !reset []
+    volumes: !override ['./deploy:/etc/caddy:ro']
+    tmpfs: [/data]
+    networks:
+      edge:
+        aliases: [site.internal]
+
+networks:
+  # Выход в интернет проверке не нужен
+  edge:
+    internal: true

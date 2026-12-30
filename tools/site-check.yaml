@@ -1,0 +1,47 @@
+# Весь путь маски на сайте, собранном как для сервера: вход, загрузка, показ, замена, удаление.
+#   docker compose -f tools/site-check.yaml run --rm --build check
+#
+# База, модели и сертификаты живут в памяти и исчезают вместе с проверкой, портов наружу нет. Проверка кончилась или её
+# прервали — остальные контейнеры останавливаются сами. Убрать и их: docker compose -f tools/site-check.yaml down
+# Не дошло и до первого шага — причина в журнале: docker compose -f tools/site-check.yaml logs admin api
+# Одновременно на одном компьютере идёт только одна такая проверка.
+
+name: maskshowroom-site-check
+
+include:
+  - path: [../compose.yaml, ../compose.prod.yaml, site-check/server.yaml]
+    project_directory: ..
+    # Имя файла — имя проекта. Под другим именем, из `-p` или переменной COMPOSE_PROJECT_NAME, Compose этот файл не найдёт
+    # и остановится: иначе проверка пересоздала бы контейнеры настоящего сайта
+    env_file: site-check/${COMPOSE_PROJECT_NAME}.env
+
+services:
+  check:
+    extends:
+      file: ../compose.yaml
+      service: e2e
+    # Каталог для снимков создаёт Docker, и на Linux писать в него может только root
+    user: root
+    working_dir: /app/tools/site-check
+    command: ['node', 'run.mjs']
+    volumes:
+      - ./site-check:/app/tools/site-check:ro
+      - ../apps/api/tests/fixtures:/app/apps/api/tests/fixtures:ro
+      - ./site-check/test-results:/results
+      - journal:/journal:ro
+    networks: [edge]
+    depends_on:
+      keeper:
+        condition: service_started
+      admin:
+        condition: service_completed_successfully
+      proxy:
+        condition: service_started
+
+volumes:
+  # Журнал API: проверка читает его и кладёт рядом со снимком, когда падает
+  journal:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: uid=1000,gid=1000,size=16m
