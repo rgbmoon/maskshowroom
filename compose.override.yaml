@@ -35,3 +35,25 @@ services:
       - ./apps/web/src:/app/apps/web/src:ro
       - ./apps/web/index.html:/app/apps/web/index.html:ro
       - ./packages/contracts:/app/packages/contracts:ro
+
+  # Демо-маски из каталога demo: docker compose run --rm demo. Каталог — обычная резервная копия, её загружает restore.sh.
+  # Сайт с масками команда не тронет: база не пустая, и без флага --replace она остановится
+  demo:
+    profiles: [demo]
+    image: postgres:18-alpine
+    entrypoint: ['sh', '/tools/restore.sh']
+    environment:
+      PGHOST: db
+      PGUSER: maskshowroom
+      PGDATABASE: maskshowroom
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      DATA_DIR: /data
+      BACKUP_DIR: /demo
+    volumes:
+      - ./tools:/tools:ro
+      - ./demo:/demo:ro
+      - model-files:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true

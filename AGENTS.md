@@ -261,6 +261,7 @@ apps/
     tests/
 packages/
   contracts/            zod-схемы и типы запросов и ответов API
+demo/                   копия базы с демо-масками: они сделаны кодом, чужих среди них нет
 deploy/                 только для сервера: прокси с HTTPS и проверка .env
 tools/                  скрипты репозитория, резервная копия и восстановление
 compose.prod.yaml       настройки сервера поверх compose.yaml
@@ -396,6 +397,7 @@ storage     →  файловая система
 | `npm test`                                      | тесты без базы: `test:tools` — проверка и хуки, `test:unit` — все пакеты |
 | `npx vitest run --project <web, api, contracts>` | тесты одного пакета                                     |
 | `docker compose up`                             | сайт на `http://127.0.0.1:8090`, API и база; правки в `src` видны сразу, после смены зависимостей — `--build` |
+| `docker compose run --rm demo`                  | демо-маски в пустую базу; `--replace` заменяет ими всё, что есть, сайт перед этим останови |
 | `docker compose run --rm --build test-api`      | тесты API на настоящем PostgreSQL                       |
 | `docker compose run --rm --build e2e`           | сценарии в браузере по прод-сборке, ответы API подставные |
 | `docker compose --profile test down`            | останавливает контейнеры, оставшиеся после тестов       |
