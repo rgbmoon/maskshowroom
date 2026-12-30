@@ -101,7 +101,8 @@ test('puts the pictures of a new mask on the site and shows them in the list', a
   await saveButton(page).click()
 
   await expect(page).toHaveURL('/admin')
-  await expect(page.getByRole('status')).toHaveText('“Fox” is on the site.')
+  // Рядом может ещё стоять «Loading the showrooms…»
+  await expect(page.getByRole('status').filter({ hasText: '“Fox” is on the site.' })).toBeVisible()
   await expectPicturesOf(page, api, red)
   await expect(showroomList(page).locator('img')).toHaveAttribute('src', api.showrooms[0].previewUrl!)
   await expect(page.getByText('No pictures on the site.')).toBeHidden()

@@ -57,7 +57,8 @@ test('goes from signing in to deleting a showroom', async ({ page }) => {
   await saveButton(page).click()
 
   await expect(page).toHaveURL('/admin')
-  await expect(page.getByRole('status')).toHaveText('“Red fox” is on the site.')
+  // Рядом может ещё стоять «Loading the showrooms…»
+  await expect(page.getByRole('status').filter({ hasText: '“Red fox” is on the site.' })).toBeVisible()
   await expect(showroomList(page).getByRole('listitem')).toHaveCount(1)
   await expect(showroomList(page).getByRole('time')).toHaveAttribute('datetime', api.showrooms[0].updatedAt)
 
