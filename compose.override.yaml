@@ -18,7 +18,7 @@ services:
     build:
       target: dev
     environment:
-      # Только для этого компьютера: сайт открыт по HTTP на 127.0.0.1
+      # Только для своего компьютера и домашней сети: сайт открыт по HTTP
       SESSION_SECRET: change-me-local-development-only-secret
       COOKIE_SECURE: 'false'
     volumes: *api-sources
@@ -30,11 +30,35 @@ services:
     environment:
       API_PROXY_TARGET: http://api:3000
     ports:
+      # Только этот компьютер: домашней сети сайт показывает сервис phone
       - 127.0.0.1:${WEB_PORT:-8090}:5173
     volumes:
       - ./apps/web/src:/app/apps/web/src:ro
       - ./apps/web/index.html:/app/apps/web/index.html:ro
       - ./packages/contracts:/app/packages/contracts:ro
+
+  # Сайт для телефона в домашней сети, запускает его `npm run phone`. Это готовая сборка, как на сервере: версия для разработки
+  # весит 18 МБ, и на 10 Мбит/с список масок появлялся через 9 секунд
+  phone:
+    profiles: [phone]
+    image: ${COMPOSE_PROJECT_NAME}-phone
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    ports:
+      - 0.0.0.0:${PHONE_PORT:-8091}:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/api/health']
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      start_interval: 500ms
+    # После перезапуска Docker сайт сети сам не откроется
+    restart: 'no'
 
   # Демо-маски из каталога demo: docker compose run --rm demo. Каталог — обычная резервная копия, её загружает restore.sh.
   # Сайт с масками команда не тронет: база не пустая, и без флага --replace она остановится
