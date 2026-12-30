@@ -402,6 +402,7 @@ storage     →  файловая система
 | `npm run db:generate -w @maskshowroom/api`      | новая миграция по изменённой схеме                      |
 | `docker compose -f compose.yaml run --rm api npm run admin:create -- <login>` | создаёт администратора или меняет ему пароль; пароль спросит сам |
 | `docker compose -f tools/backup-check.yaml run --rm check` | копия и восстановление на настоящем PostgreSQL; запускай после изменения схемы базы и хранилища |
+| `docker compose -f tools/site-check.yaml run --rm --build check` | весь путь маски на сборке для сервера: вход, загрузка, показ, замена, удаление; данные временные, `.env` не нужен |
 | `docker compose run --rm backup`                | только на сервере: резервная копия работающего сайта    |
 | `docker compose run --rm restore [имя] [--replace]` | только на сервере: восстановление при остановленном API |
 
