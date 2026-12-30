@@ -58,6 +58,10 @@
 	handle {
 		header Cache-Control "no-cache"
 		try_files {path} /index.html
+		# Подставляет домен в карточку ссылки, см. index.html
+		templates {
+			mime text/html
+		}
 		file_server
 	}
 }
