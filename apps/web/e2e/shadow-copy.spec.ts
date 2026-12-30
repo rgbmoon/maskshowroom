@@ -29,6 +29,8 @@ const shootPage = async (page: Page, mask: Mask) => {
 }
 
 test('looks the same with a copy that only casts the shadow', async ({ page }) => {
+  // Живая фигура рисует кадры всегда, а здесь ждут, пока сцена остановится
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await installGlProbe(page)
   const mask = createWhiteMask()
@@ -40,6 +42,7 @@ test('looks the same with a copy that only casts the shadow', async ({ page }) =
 })
 
 test('takes the shadow from the copy and does not show the copy itself', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await installGlProbe(page)
   const mask = createLacquerMask()
@@ -76,6 +79,7 @@ test('takes the shadow from the copy and does not show the copy itself', async (
 })
 
 test('frees the copy together with its mask', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await installGlProbe(page)
   const [first, second] = [withCopy(createLacquerMask()), withCopy(createWhiteMask())]
   await serveMasks(page, [first, second])
