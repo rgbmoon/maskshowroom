@@ -12,6 +12,7 @@
 // окончание, `#` — комментарий. Найденное значение в отчёт не выводится: логи CI публичны.
 
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import path from 'node:path'
 
@@ -78,6 +79,18 @@ const TEXT_RULES = [
   },
 ]
 
+/** Модели демо-масок из `demo/`, sha256 содержимого. Они сделаны кодом; модель любой другой маски проверка не пропустит. */
+const DEMO_MODELS = new Set([
+  '233664c438f8bd2ce0213be2774c71c4b1fb825153d3908292fa779c0b04cc86',
+  '2c65c1daabfa862c3daf39f3addb61fb222111e795f1715e13144f81ef0da7ff',
+  '47bb8488b108940f41ad7edeed0d6fccfbf9dfb610f362b6c70c0996cb2aad59',
+  '693fc9164b74c8b2d2e76a5e8943a029f7e72557d4c6bfc0b7fb42ccde64109d',
+  '7015dc04159a9b375f008c3dbf9917a585f071ec875aeb057241e1b036662aa7',
+  '7860a29702c321ea1e9ab0fe4e6792668d2ab2ee538a2d20a919b08864881881',
+  '8a73df6b92414d6e8fb601a0790b5b200b5e492ee1d4406c33cc18ec01d04417',
+  'b83c1c91f0cb214cc5e9e0c474e1c15f0d6977b1e7cd5dc466d6dc55c5237514',
+])
+
 /** Файлы, которых в публичном репозитории быть не должно, даже если их добавили через `git add -f`. */
 const FILE_RULES = [
   { id: 'env-file', hint: 'файл окружения', pattern: /(^|\/)\.env(?!\.example$)(\.[^/]+)?$/ },
@@ -86,11 +99,24 @@ const FILE_RULES = [
   { id: 'dump-file', hint: 'дамп данных', pattern: /\.(dump|bak|sql\.gz)$/ },
   {
     id: 'model-file',
-    hint: 'модель маски; в git лежат только модели из папок fixtures/ и своя фигура из apps/web/src/assets/figure/',
+    hint: 'модель маски; маски авторов хранятся в masks.local/, а в git — только фикстуры, своя фигура и демо-маски',
     pattern:
       /^(?!(?:.*\/)?fixtures\/)(?!apps\/web\/src\/assets\/figure\/[^/]+\.glb$).*\.(glb|gltf|fbx|obj|stl|blend\d*|ztl|zpr|usdz|spp)$/i,
   },
+  {
+    id: 'demo-file',
+    hint: 'другая копия базы; в demo/ лежит только копия с демо-масками, маски авторов хранятся в masks.local/',
+    pattern: /^demo\/(?!maskshowroom-2026-12-30T17-42-22Z\/)/,
+  },
+  {
+    id: 'archive-file',
+    hint: 'архив; что внутри, проверка не видит',
+    pattern: /\.(zip|7z|rar|tar|tgz|gz|bz2|xz|zst)$/i,
+  },
 ]
+const MODEL_RULE = FILE_RULES.find(({ id }) => id === 'model-file')
+/** Папки, где модель на месте: фикстуры и своя фигура. */
+const MODEL_PLACES = /(^|\/)fixtures\/|^apps\/web\/src\/assets\/figure\/[^/]+\.glb$/
 
 const git = (args, options = {}) =>
   execFileSync('git', args, { maxBuffer: MAX_BUFFER, stdio: ['pipe', 'pipe', 'inherit'], ...options })
@@ -166,7 +192,15 @@ const checkPath = (file, place = file) => {
   scan(file, terms, (rule) => report(`${place} (имя файла)`, rule))
 }
 
+/** Узнаёт GLB по содержимому: в хранилище и копиях базы модели лежат без расширения. */
+const isStrayModel = (file, data) =>
+  data.subarray(0, 4).toString('latin1') === 'glTF' &&
+  !MODEL_PLACES.test(file) &&
+  !DEMO_MODELS.has(createHash('sha256').update(data).digest('hex'))
+
 const checkContent = (file, data, place = file) => {
+  if (isStrayModel(file, data)) report(place, MODEL_RULE)
+
   if (data.subarray(0, 8000).includes(0)) {
     // В бинарном файле ищутся только личные слова и пути: остальные правила ловят случайные байты
     scan(data.toString('utf8'), [homePathRule, ...terms], (rule) => report(`${place} (бинарный)`, rule))

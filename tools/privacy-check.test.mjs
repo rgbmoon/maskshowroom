@@ -165,6 +165,42 @@ describe('privacy-check', { concurrency: 4 }, () => {
     assert.ok(!result.output.includes('figure/figure.glb'), result.output)
   })
 
+  it('узнаёт модель маски без расширения, чужую копию базы и архив', async () => {
+    const { dir, check, git, write } = await createRepo()
+    const demo = 'demo/maskshowroom-2026-12-30T17-42-22Z'
+    const known = '8a73df6b92414d6e8fb601a0790b5b200b5e492ee1d4406c33cc18ec01d04417'
+
+    await cp(path.join(ROOT, demo, 'models', known), path.join(dir, demo, 'models', known), {
+      recursive: true,
+    })
+    await git('add', '-f', 'demo')
+    assertClean(await check(['--staged']))
+
+    const model = Buffer.concat([Buffer.from('glTF'), Buffer.from([2, 0, 0, 0])])
+    await write(`${demo}/models/${'a'.repeat(64)}`, model)
+    await write('docs/notes', model)
+    await write('demo/maskshowroom-2027-01-01T00-00-00Z/db.sql', 'select 1')
+    await write('masks.zip', 'PK')
+    await git('add', '-f', 'demo', 'docs', 'masks.zip')
+
+    const result = await check(['--staged'])
+
+    for (const rule of ['model-file', 'demo-file', 'archive-file']) assertFound(result, rule)
+    for (const file of ['docs/notes', 'a'.repeat(64)]) assert.ok(result.output.includes(file), result.output)
+    assert.ok(!result.output.includes(known), result.output)
+  })
+
+  it('не видит масок в masks.local: git их не берёт', async () => {
+    const { check, git, write } = await createRepo()
+
+    await write('masks.local/mask.glb', 'glTF')
+    await git('add', '-A')
+    assert.ok(!(await git('ls-files')).output.includes('masks.local'))
+
+    await git('add', '-f', 'masks.local/mask.glb')
+    assertFound(await check(['--staged']), 'local-file')
+  })
+
   it('проверяет имена файлов, метаданные бинарных файлов и EXIF', async () => {
     const { check, write } = await createRepo()
 
