@@ -71,6 +71,35 @@ for (const { name, skip } of [
   })
 }
 
+test('opens the room of the next mask in the last step and gives way to the visitor', async ({ page }) => {
+  const [red, green] = (await createMasks(page)).slice(0, 2)
+  const { requests } = await serveMasks(page, [red, green], { hasTour: true })
+  await page.goto(`/masks/${red.id}`)
+  await expect(status(page)).toContainText('Step 1 of 4.')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(status(page)).toContainText('Step 2 of 4.')
+  await page.keyboard.press('+')
+  await expect(status(page)).toContainText('Step 3 of 4.')
+  await page.keyboard.press('f')
+  await expect(status(page)).toContainText('Step 4 of 4.')
+
+  // Круг открывается и закрывается сам, раз за разом
+  const wave = page.locator('[data-wave]')
+  for (let i = 0; i < 2; i++) {
+    await expect(wave).toBeAttached()
+    await expect(wave).toHaveCount(0)
+  }
+  await expect(wave).toBeAttached()
+  await page.mouse.move(700, 300)
+  await page.mouse.down()
+  await expect(wave).toHaveCount(0)
+  await page.mouse.up()
+
+  // Модель соседней маски ради подсказки не загружали, и маска на сцене прежняя
+  expect(requests.models).toEqual([red.title])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(red.title)
+})
+
 test('has three steps with the only mask', async ({ page }) => {
   await openMask(page, 1)
 

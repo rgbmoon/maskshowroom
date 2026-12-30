@@ -60,8 +60,8 @@ const averageColor = (picture: Picture, left: number, top: number, width: number
   return toHex([0, 1, 2].map((channel) => pixels.reduce((sum, pixel) => sum + pixel[channel], 0) / pixels.length))
 }
 
-/** Свободная стена слева от фигуры: туда не достают ни тень, ни край светового пятна. */
-const WALL = { x: 0.2, y: 0.5 }
+/** Свободная стена слева от фигуры: туда не достают ни тень, ни край светового пятна, ни название на стене. */
+const WALL = { x: 0.2, y: 0.7 }
 
 const wallColor = async (page: Page) => toHex(pixelAt(await capture(page), WALL.x, WALL.y))
 
@@ -251,8 +251,9 @@ test('keeps the text readable on the brightest spot of a dark wall', async ({ pa
     await page.setViewportSize({ width, height })
     await show(page, mask)
     const picture = await capture(page)
-    // Слева от маски, где лампа ближе всего; среднее по пятну убирает шум
-    const spots = Array.from({ length: 20 }, (_, i) => averageColor(picture, 0.02, (i / 20) * free + 0.01, 0.12))
+    // Слева от маски, где лампа ближе всего, у самого края: дальше стоят буквы названия, а они светлее стены намеренно.
+    // Среднее по пятну убирает шум
+    const spots = Array.from({ length: 20 }, (_, i) => averageColor(picture, 0.002, (i / 20) * free + 0.01, 0.01))
     const { text } = createPalette(mask.roomColor)
     for (const spot of spots) expect(contrastRatio(text, spot)).toBeGreaterThanOrEqual(4.5)
   }

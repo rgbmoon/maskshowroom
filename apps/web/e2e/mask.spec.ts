@@ -65,7 +65,8 @@ test('keeps the previous mask after a file error and recovers on retry', async (
   await expectMaskReady(page)
   await expect(page.getByRole('alert')).toBeHidden()
   await expect.poll(() => isOnScreen(page, green)).toBe(true)
-  expect(await isOnScreen(page, red)).toBe(false)
+  // Прежняя видна снаружи круга, пока он не дошёл до края
+  await expect.poll(() => isOnScreen(page, red)).toBe(false)
 })
 
 test('leaves only the last of several quick choices', async ({ page }) => {
