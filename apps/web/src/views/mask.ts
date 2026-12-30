@@ -1,41 +1,30 @@
-import { injectable } from 'inversify'
-import {
-  Box3,
-  DoubleSide,
-  Group,
-  MathUtils,
-  Mesh,
-  MeshBasicMaterial,
-  MeshDepthMaterial,
-  MeshStandardMaterial,
-} from 'three'
-import type { Material, Object3D, Texture } from 'three'
+import { inject, injectable } from 'inversify'
+import { Group } from 'three'
+import type { Object3D, Texture } from 'three'
 
-import { disposeObject } from '#src/engine/utils'
+import { TOKENS } from '#src/tokens'
 
-import { MASK_SHADOW_MESH, NO_CORRECTION, SHADOW_LAYER } from './constants'
-import type { FitCorrection, Placement, Triple } from './types'
-import { placeOnFace } from './utils'
+import { NO_CORRECTION, WAVE_SIDE } from './constants'
+import type { FitCorrection } from './types'
+import { WaveView } from './wave'
+import { WornMask } from './worn-mask'
 
 /**
  * Маска на лице. Ноль `root` — точка лица на уровне глаз: X вбок, Y вверх, Z вперёд, метры. Модель сначала
- * поворачивается, затем садится на лицо по габаритам, а множитель масштаба и сдвиг применяются поверх посадки.
+ * поворачивается, затем садится на лицо по габаритам, а множитель масштаба и сдвиг применяются поверх посадки. На время
+ * волны масок две: прежняя видна снаружи круга, новая — внутри.
  */
 @injectable()
 export class MaskView {
   readonly root = new Group()
-  /** Множитель масштаба и сдвиг из поправок. */
-  private readonly correction = new Group()
-  /** Автоматическая посадка. */
-  private readonly placement = new Group()
-  /** Узел с поворотом, внутри него модель. */
-  private turned: Group | null = null
+  private readonly wave: WaveView
+  private current: WornMask | null = null
+  private previous: WornMask | null = null
   private fit: FitCorrection = NO_CORRECTION
   private reflections: Texture | null = null
 
-  constructor() {
-    this.root.add(this.correction)
-    this.correction.add(this.placement)
+  constructor(@inject(TOKENS.waveView) wave: WaveView = new WaveView()) {
+    this.wave = wave
   }
 
   /**
@@ -44,40 +33,55 @@ export class MaskView {
    * посадить, прежняя остаётся на месте.
    */
   setModel(model: Object3D | null, fit: FitCorrection = this.fit): void {
-    const turned = model && new Group().add(model)
-    const placement = turned && turnAndPlace(turned, fit.rotation)
-
-    const previous = this.turned
-    previous?.removeFromParent()
-    this.turned = turned
-    this.applyCorrection(fit)
-    if (turned && placement) {
-      this.attach(turned, placement)
-      prepare(turned)
-      reflect(turned, this.reflections)
-    }
-    if (previous) {
-      // Карта отражений общая: вместе с материалами прежней маски она не освобождается
-      reflect(previous, null)
-      disposeObject(previous)
-    }
+    const next = model && this.wear(model, fit)
+    this.dropPrevious()
+    this.current?.destroy()
+    this.current = next
+    this.fit = fit
   }
 
-  /** Меняет поправки к посадке. Габариты пересчитываются, только когда меняется поворот. */
+  /**
+   * Надевает модель рядом с прежней маской: граница волны делит их. Тень пока бросает прежняя. Забирает модель и отвечает
+   * на ошибку посадки так же, как `setModel`.
+   */
+  swapModel(model: Object3D, fit: FitCorrection): void {
+    const next = this.wear(model, fit)
+    this.dropPrevious()
+    this.previous = this.current
+    this.current = next
+    this.fit = fit
+    this.previous?.setSide(WAVE_SIDE.outside)
+    next.setSide(WAVE_SIDE.inside)
+    this.passShadow(false)
+  }
+
+  /** Какая из двух масок бросает тень: новая или прежняя. */
+  passShadow(isNew: boolean): void {
+    if (!this.previous) return
+    this.previous.setShadow(!isNew)
+    this.current?.setShadow(isNew)
+  }
+
+  /** Снимает прежнюю маску и освобождает её память: волна прошла. */
+  dropPrevious(): void {
+    if (!this.previous) return
+    this.passShadow(true)
+    this.previous.destroy()
+    this.previous = null
+    this.current?.setSide(WAVE_SIDE.both)
+  }
+
+  /** Меняет поправки к посадке у новой маски. Габариты пересчитываются, только когда меняется поворот. */
   setFit(fit: FitCorrection): void {
-    const isTurnChanged = fit.rotation.some((angle, axis) => angle !== this.fit.rotation[axis])
-    this.applyCorrection(fit)
-    if (!this.turned || !isTurnChanged) return
-
-    // Габариты считаются вне сцены: там на модель действуют посадка и место лица
-    this.turned.removeFromParent()
-    this.attach(this.turned, turnAndPlace(this.turned, fit.rotation))
+    this.fit = fit
+    this.current?.setFit(fit)
   }
 
-  /** Меняет карту отражений у текущей и следующих масок. Память карты освобождает тот, кто её сделал. */
+  /** Меняет карту отражений у текущих и следующих масок. Память карты освобождает тот, кто её сделал. */
   setReflections(reflections: Texture | null): void {
     this.reflections = reflections
-    if (this.turned) reflect(this.turned, reflections)
+    this.current?.setReflections(reflections)
+    this.previous?.setReflections(reflections)
   }
 
   destroy(): void {
@@ -85,73 +89,10 @@ export class MaskView {
     this.root.removeFromParent()
   }
 
-  private applyCorrection(fit: FitCorrection): void {
-    this.fit = fit
-    this.correction.scale.setScalar(fit.scale)
-    this.correction.position.fromArray(fit.offset).divideScalar(1000)
-  }
-
-  private attach(turned: Group, { scale, position }: Placement): void {
-    this.placement.scale.setScalar(scale)
-    this.placement.position.fromArray(position)
-    this.placement.add(turned)
+  private wear(model: Object3D, fit: FitCorrection): WornMask {
+    const mask = new WornMask(model, fit, this.wave.uniforms)
+    mask.setReflections(this.reflections)
+    this.root.add(mask.root)
+    return mask
   }
 }
-
-/** Поворачивает узел без родителя и считает посадку по габаритам уже повёрнутой модели. */
-const turnAndPlace = (turned: Group, rotation: Triple): Placement => {
-  const [x, y, z] = rotation.map(MathUtils.degToRad)
-  turned.rotation.set(x, y, z, 'XYZ')
-  // `Box3` обновляет узлы по одному, а вершинам со скелетом нужны сразу все кости
-  turned.updateMatrixWorld(true)
-
-  const { min, max } = boundsOf(turned)
-  return placeOnFace({ min: min.toArray(), max: max.toArray() })
-}
-
-/** Габариты видимой маски. Копия для тени упрощена: у маски с ней и без неё посадка должна совпасть. */
-const boundsOf = (root: Object3D): Box3 => {
-  const copy = findShadowCopy(root)
-  const parent = copy?.parent
-  copy?.removeFromParent()
-  const bounds = new Box3().setFromObject(root, true)
-  if (copy) parent?.add(copy)
-  return bounds
-}
-
-/** Лёгкая копия маски, которую сервер кладёт в модель для тени. У лёгких масок и старых файлов её нет. */
-const findShadowCopy = (root: Object3D): Object3D | undefined => root.getObjectByName(MASK_SHADOW_MESH)
-
-/** Готовит маску к свету комнаты. Внешний вид материалов автора не меняется. */
-const prepare = (root: Object3D): void => {
-  const copy = findShadowCopy(root)
-  // На экран копия не попадает: её видит только лампа
-  copy?.layers.set(SHADOW_LAYER)
-
-  root.traverse((node) => {
-    if (!(node instanceof Mesh)) return
-    node.castShadow = !copy || node === copy
-    node.receiveShadow = node !== copy
-    // Общий материал тени three.js помнит текстуру прежней маски и загружает её на видеокарту снова, уже освобождённую
-    if (node.castShadow) node.customDepthMaterial = new MeshDepthMaterial()
-
-    for (const material of materialsOf(node as Mesh)) {
-      // Обычно тень отбрасывают обратные грани, и у модели без толщины её не было бы
-      material.shadowSide = DoubleSide
-      // Цвет без освещения уже окончательный
-      if (material instanceof MeshBasicMaterial) material.toneMapped = false
-    }
-  })
-}
-
-/** Материалу без освещения карта отражений не нужна. */
-const reflect = (root: Object3D, reflections: Texture | null): void => {
-  root.traverse((node) => {
-    if (!(node instanceof Mesh)) return
-    for (const material of materialsOf(node as Mesh)) {
-      if (material instanceof MeshStandardMaterial) material.envMap = reflections
-    }
-  })
-}
-
-const materialsOf = ({ material }: Mesh): Material[] => [material].flat()

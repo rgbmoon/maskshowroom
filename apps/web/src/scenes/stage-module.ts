@@ -5,6 +5,8 @@ import { FigureController } from '#src/controllers/figure'
 import { MaskController } from '#src/controllers/mask'
 import { RoomController } from '#src/controllers/room'
 import { SnapshotController } from '#src/controllers/snapshot'
+import { WaveController } from '#src/controllers/wave'
+import { WordController } from '#src/controllers/word'
 import { GlbLoader } from '#src/engine/glb-loader'
 import { Rehearsal } from '#src/engine/rehearsal'
 import { StageGestures } from '#src/engine/stage-gestures'
@@ -16,6 +18,9 @@ import { FigureView } from '#src/views/figure'
 import { LightView } from '#src/views/light'
 import { MaskView } from '#src/views/mask'
 import { RoomView } from '#src/views/room'
+import { Typesetter } from '#src/views/typesetter'
+import { WaveView } from '#src/views/wave'
+import { WordView } from '#src/views/word'
 
 import { ShowroomScene } from './showroom'
 
@@ -33,6 +38,11 @@ export const stageModule = new ContainerModule(({ bind }) => {
   bind(TOKENS.roomController).to(RoomController)
   bind(TOKENS.cameraController).to(CameraController)
   bind(TOKENS.snapshotController).to(SnapshotController)
+  bind(TOKENS.waveView).to(WaveView)
+  bind(TOKENS.waveController).to(WaveController)
+  bind(TOKENS.typesetter).to(Typesetter)
+  bind(TOKENS.wordView).to(WordView)
+  bind(TOKENS.wordController).to(WordController)
   bind(TOKENS.stageScene).to(ShowroomScene)
   bind(TOKENS.stageQuality).to(StageQuality)
   bind(TOKENS.stageHost).to(StageHost)

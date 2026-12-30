@@ -9,6 +9,7 @@ import type { ModelFile, ModelLoadOptions } from '#src/engine/types'
 import { MASK_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
 import { MaskView } from '#src/views/mask'
+import type { FitCorrection } from '#src/views/types'
 import { SHOWROOM_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 import type { Showroom } from '@maskshowroom/contracts/showrooms'
 
@@ -43,11 +44,15 @@ const setup = () => {
       }),
   }
   const figure = { prepare: vi.fn(), wait: vi.fn(async (_signal: AbortSignal) => {}) }
-  const controller = new MaskController(store, loader, view, figure, ticker)
+  const wave = {
+    settle: vi.fn(async (_signal: AbortSignal) => {}),
+    wear: vi.fn((model: Object3D, fit: FitCorrection) => view.setModel(model, fit)),
+  }
+  const controller = new MaskController(store, loader, view, figure, wave, ticker)
   controller.mount()
 
   const isShown = (model: Object3D) => view.root.getObjectById(model.id) !== undefined
-  return { loads, store, view, figure, ticker, controller, isShown }
+  return { loads, store, view, figure, wave, ticker, controller, isShown }
 }
 
 /** Даёт отработать цепочкам промисов. */
@@ -107,6 +112,30 @@ describe('MaskController', () => {
     await settle()
 
     expect(first.disposed).toHaveBeenCalledTimes(1)
+    expect(isShown(second.model)).toBe(true)
+  })
+
+  it('keeps a loaded mask off the stage until the last wave is over, and frees it when it is not needed', async () => {
+    const { loads, store, wave, isShown } = setup()
+    const [first, second] = [createModel(), createModel()]
+    let finishWave = () => {}
+    wave.settle.mockImplementation(() => new Promise((resolve) => (finishWave = resolve)))
+    await store.select('a')
+    loads[0].resolve(first.model)
+    await settle()
+    expect(store.status).toBe(MASK_STATUS.loading)
+    expect(isShown(first.model)).toBe(false)
+
+    await store.select('b')
+    finishWave()
+    await settle()
+    expect(first.disposed).toHaveBeenCalledTimes(1)
+    expect(isShown(first.model)).toBe(false)
+
+    loads[1].resolve(second.model)
+    await settle()
+    finishWave()
+    await settle()
     expect(isShown(second.model)).toBe(true)
   })
 
@@ -248,8 +277,7 @@ describe('MaskController', () => {
   })
 
   it('shows the model with the fit changed while it was loading', async () => {
-    const { loads, store, view } = setup()
-    const setModel = vi.spyOn(view, 'setModel')
+    const { loads, store, wave } = setup()
     const { model } = createModel()
     store.preview(showroomOf('a'))
     const fit = { ...SHOWROOM_FIXTURE.fit, scale: 2 }
@@ -257,7 +285,7 @@ describe('MaskController', () => {
     loads[0].resolve(model)
     await settle()
 
-    expect(setModel.mock.calls).toEqual([[model, fit]])
+    expect(wave.wear.mock.calls).toEqual([[model, fit]])
   })
 
   it('takes the mask off the stage and frees it when the store is cleared', async () => {

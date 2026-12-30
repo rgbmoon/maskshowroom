@@ -1,13 +1,18 @@
-import { injectable } from 'inversify'
+import { inject, injectable } from 'inversify'
 import { Bone, Color, Group, MathUtils, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
 
 import { disposeObject } from '#src/engine/utils'
+import { TOKENS } from '#src/tokens'
 
 import { BONE_PARENTS, FIGURE_CORD_MESHES, FIGURE_SHADOW_MESHES, SHADOW_LAYER, SIDES, STILL_BODY } from './constants'
 import { createStance, solveBody } from './pose'
 import type { Joints, Stance } from './pose'
+import { extendShader } from './shader'
+import type { ShaderExtension } from './shader'
 import type { BodyOffsets, BoneName, FigureRig, Sole } from './types'
+import { WaveView } from './wave'
+import { wavePaintShader, waveShader } from './wave-shader'
 
 type Bones = Readonly<Record<BoneName, Bone>>
 
@@ -29,11 +34,15 @@ export class FigureView {
   readonly face = new Group()
 
   private readonly color = new Color()
+  /** Цвет снаружи круга волны. */
+  private readonly previousColor = { value: new Color() }
+  private readonly paint: readonly ShaderExtension[]
   private figure: Figure | null = null
   private offsets = STILL_BODY
   private isShown = false
 
-  constructor() {
+  constructor(@inject(TOKENS.waveView) wave: WaveView = new WaveView()) {
+    this.paint = [waveShader(wave.uniforms), wavePaintShader(this.previousColor)]
     this.root.add(this.face)
   }
 
@@ -52,7 +61,7 @@ export class FigureView {
     const { face } = rig.slots
     const stance = createStance(joints, rig)
     const meshes = meshesOf(model)
-    prepare(meshes)
+    prepare(meshes, this.paint)
 
     this.release()
     this.figure = { model, bones, meshes, stance, soles: createSoles(bones, joints, rig) }
@@ -70,6 +79,11 @@ export class FigureView {
   setColor(color: string): void {
     this.color.set(color)
     for (const { material } of this.figure?.meshes ?? []) material.color.copy(this.color)
+  }
+
+  /** Оставляет текущий цвет снаружи круга волны: следующий `setColor` красит только внутри. */
+  keepPrevious(): void {
+    this.previousColor.value.copy(this.color)
   }
 
   /** Надета ли маска. Фигура появляется вместе с первой и остаётся на сцене; шнур виден только под маской. */
@@ -161,7 +175,7 @@ const meshesOf = (model: Object3D): FigureMesh[] => {
 }
 
 /** Видимые меши тени не бросают: вместо них её рисуют лёгкие копии на том же скелете. */
-const prepare = (meshes: readonly FigureMesh[]): void => {
+const prepare = (meshes: readonly FigureMesh[], paint: readonly ShaderExtension[]): void => {
   for (const mesh of meshes) {
     const isShadow = FIGURE_SHADOW_MESHES.includes(mesh.name)
     // Прячем меши, а не модель: на голове может быть маска
@@ -176,6 +190,7 @@ const prepare = (meshes: readonly FigureMesh[]): void => {
     // Цвет ткани рассчитан, тональная кривая его сдвинула бы. Шум скрывает ступени на плавных переходах
     material.toneMapped = false
     material.dithering = true
+    extendShader(material, paint)
   }
 }
 

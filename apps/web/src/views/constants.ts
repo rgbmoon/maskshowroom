@@ -156,3 +156,31 @@ export const STILL_BODY: BodyOffsets = {
 export const LEG_REACH_MAX = 0.998
 /** Кисть сгибается к рукояти не дальше, радианы. */
 export const WRIST_BEND_MAX = 0.6
+
+/** Половина сглаженной полосы на границе волны, CSS-пиксели. */
+export const WAVE_EDGE = 1.5
+/** Светлый ободок вдоль границы: прибавка яркости и ширина, CSS-пиксели. */
+export const WAVE_RING = { brightness: 0.2, width: 13 } as const
+/** Радиус, при котором границы на экране нет, CSS-пиксели: любой экран целиком внутри. */
+export const WAVE_NO_EDGE = 1e5
+/** С какой стороны границы видно маску. */
+export const WAVE_SIDE = { both: 0, inside: 1, outside: -1 } as const
+
+/** Чёткость букв на стене под углом. */
+export const WORD_ANISOTROPY = 8
+
+/** Шрифт надписи тот же, что у заголовков сайта: `--font-display` в styles.css. */
+export const WORD_FONT = {
+  family: 'Big Shoulders Stencil',
+  fallback: "'Arial Narrow', Impact, sans-serif",
+  weight: 800,
+} as const
+/** Расстояние между строками, доля кегля. */
+export const WORD_LINE = 0.87
+/** Слово длиннее этого, букв, делится на строки. */
+export const WORD_LETTERS_MAX = 16
+/** Поле вокруг букв на рисунке, CSS-пиксели: на стене они сглаживаются, и краю нужно место. */
+export const WORD_MARGIN = 2
+/** Точек рисунка на CSS-пиксель и самая большая его сторона. */
+export const WORD_DENSITY = 2
+export const WORD_IMAGE_MAX = 4096

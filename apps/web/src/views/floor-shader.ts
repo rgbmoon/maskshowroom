@@ -1,6 +1,8 @@
-import type { Material, Vector2, Vector4, WebGLProgramParametersWithUniforms } from 'three'
+import type { Vector2, Vector4 } from 'three'
 
 import { FLOOR_FRONT, FLOOR_SHADOW_LIFT } from './constants'
+import { SHADER_PLACE } from './shader'
+import type { ShaderExtension } from './shader'
 
 /** Подошвы на полу. Числа меняются в каждом кадре, поэтому объекты те же, что ушли в шейдер. */
 export type FloorUniforms = {
@@ -62,24 +64,10 @@ const FRAGMENT_LIGHT = /* glsl */ `
     smoothstep(${FLOOR_FRONT.from.toFixed(3)}, ${FLOOR_FRONT.to.toFixed(3)}, vRoomPosition.z));
 #include <opaque_fragment>`
 
-/** Добавляет полу контактные тени под подошвами: отдельной отрисовки у них нет. */
-export const installFloorShader = (material: Material, uniforms: FloorUniforms): void => {
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = insert(shader.vertexShader, {
-      'void main() {': VERTEX_HEAD,
-      '#include <worldpos_vertex>': VERTEX_SHADOW,
-    })
-    shader.fragmentShader = insert(shader.fragmentShader, {
-      'void main() {': FRAGMENT_HEAD,
-      '#include <opaque_fragment>': FRAGMENT_LIGHT,
-    })
-  }
-}
-
-/** Меняет куски шейдера. Бросает ошибку, если в этой версии three.js такого места больше нет. */
-const insert = (source: string, parts: Readonly<Record<string, string>>): string =>
-  Object.entries(parts).reduce((result, [place, part]) => {
-    if (!result.includes(place)) throw new Error(`Cannot change the floor shader: three.js has no "${place}" in it`)
-    return result.replace(place, part)
-  }, source)
+/** Контактные тени под подошвами: отдельной отрисовки у них нет. Точку комнаты отсюда берёт и надпись на стене. */
+export const floorShader = (uniforms: FloorUniforms): ShaderExtension => ({
+  name: 'floor',
+  uniforms,
+  vertex: { [SHADER_PLACE.main]: VERTEX_HEAD, [SHADER_PLACE.world]: VERTEX_SHADOW },
+  fragment: { [SHADER_PLACE.main]: FRAGMENT_HEAD, [SHADER_PLACE.result]: FRAGMENT_LIGHT },
+})

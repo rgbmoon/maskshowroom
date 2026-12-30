@@ -13,10 +13,11 @@ import type { MaskView } from '#src/views/mask'
 
 import { LINK_EXPIRED_STATUS } from './constants'
 import type { FigureController } from './figure'
+import type { WaveController } from './wave'
 
 /**
  * Показывает маску, выбранную в сторе, с посадкой, которую меняют на лету. Прежняя остаётся на экране, пока новая не
- * готова, и при ошибке тоже. Готовая маска недолго ждёт фигуру, чтобы показаться вместе с ней.
+ * готова, и при ошибке тоже. Готовая маска недолго ждёт фигуру, чтобы показаться вместе с ней, и конца прошлой волны.
  */
 @injectable()
 export class MaskController extends LiveController {
@@ -24,6 +25,7 @@ export class MaskController extends LiveController {
   private readonly loader: ModelLoader
   private readonly view: MaskView
   private readonly figure: Pick<FigureController, 'prepare' | 'wait'>
+  private readonly wave: Pick<WaveController, 'settle' | 'wear'>
   private readonly ticker: Pick<Ticker, 'invalidate'>
   private loading: AbortController | null = null
   private hasModel = false
@@ -33,6 +35,7 @@ export class MaskController extends LiveController {
     @inject(TOKENS.glbLoader) loader: ModelLoader,
     @inject(TOKENS.maskView) view: MaskView,
     @inject(TOKENS.figureController) figure: Pick<FigureController, 'prepare' | 'wait'>,
+    @inject(TOKENS.waveController) wave: Pick<WaveController, 'settle' | 'wear'>,
     @inject(TOKENS.ticker) ticker: Pick<Ticker, 'invalidate'>
   ) {
     super()
@@ -40,6 +43,7 @@ export class MaskController extends LiveController {
     this.loader = loader
     this.view = view
     this.figure = figure
+    this.wave = wave
     this.ticker = ticker
   }
 
@@ -89,10 +93,11 @@ export class MaskController extends LiveController {
         onProgress: (share) => this.store.reportProgress(showroom, share),
       })
       await this.figure.wait(signal)
+      await this.wave.settle(signal)
       // Отмена могла прийти, когда загрузчик уже отдал модель
       signal.throwIfAborted()
       // Пока модель грузилась, посадку могли поменять
-      this.view.setModel(model, this.store.fit ?? showroom.fit)
+      this.wave.wear(model, this.store.fit ?? showroom.fit)
       this.hasModel = true
     } catch (error) {
       if (model) disposeObject(model)

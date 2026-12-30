@@ -1,7 +1,16 @@
-import { BufferGeometry, Float32BufferAttribute, MathUtils } from 'three'
+import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils } from 'three'
+import type { Object3D } from 'three'
 
-import { FLOOR_NORMAL_ANGLE, FLOOR_NORMAL_BLEND, MASK_CENTER_Y, MASK_HEIGHT, MASK_WIDTH, ROOM } from './constants'
-import type { Bounds, Placement } from './types'
+import {
+  FLOOR_NORMAL_ANGLE,
+  FLOOR_NORMAL_BLEND,
+  MASK_CENTER_Y,
+  MASK_HEIGHT,
+  MASK_SHADOW_MESH,
+  MASK_WIDTH,
+  ROOM,
+} from './constants'
+import type { Bounds, Placement, Triple } from './types'
 
 /** Ставит модель на лицо по габаритам: ноль — лицо на уровне глаз, X вбок, Y вверх, Z вперёд, метры. */
 export const placeOnFace = ({ min, max }: Bounds): Placement => {
@@ -20,6 +29,30 @@ export const placeOnFace = ({ min, max }: Bounds): Placement => {
     ],
   }
 }
+
+/** Поворачивает узел без родителя и считает посадку по габаритам уже повёрнутой модели. */
+export const turnAndPlace = (turned: Object3D, rotation: Triple): Placement => {
+  const [x, y, z] = rotation.map(MathUtils.degToRad)
+  turned.rotation.set(x, y, z, 'XYZ')
+  // `Box3` обновляет узлы по одному, а вершинам со скелетом нужны сразу все кости
+  turned.updateMatrixWorld(true)
+
+  const { min, max } = boundsOf(turned)
+  return placeOnFace({ min: min.toArray(), max: max.toArray() })
+}
+
+/** Габариты видимой маски. Копия для тени упрощена: у маски с ней и без неё посадка должна совпасть. */
+const boundsOf = (root: Object3D): Box3 => {
+  const copy = findShadowCopy(root)
+  const parent = copy?.parent
+  copy?.removeFromParent()
+  const bounds = new Box3().setFromObject(root, true)
+  if (copy) parent?.add(copy)
+  return bounds
+}
+
+/** Лёгкая копия маски, которую сервер кладёт в модель для тени. У лёгких масок и старых файлов её нет. */
+export const findShadowCopy = (root: Object3D): Object3D | undefined => root.getObjectByName(MASK_SHADOW_MESH)
 
 const ratio = (target: number, size: number): number => (size > 0 ? target / size : Infinity)
 

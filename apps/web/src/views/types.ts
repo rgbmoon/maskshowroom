@@ -1,6 +1,6 @@
 import type { Object3D } from 'three'
 
-import type { BONE_PARENTS } from './constants'
+import type { BONE_PARENTS, WAVE_SIDE } from './constants'
 
 export type Triple = readonly [number, number, number]
 
@@ -125,4 +125,20 @@ export type BodyOffsets = {
   readonly tipX: number
   readonly tipZ: number
   readonly sleeve: number
+}
+
+export type WaveSide = (typeof WAVE_SIDE)[keyof typeof WAVE_SIDE]
+
+/** Прямоугольник: на экране — CSS-пиксели от левого верхнего угла, `x` и `y` — его левый верхний угол. */
+export type Rect = {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+/** Нарисованная надпись: белые буквы на чёрном и место на экране, под которое она набрана. */
+export type Lettering = {
+  readonly image: HTMLCanvasElement
+  readonly place: Rect
 }

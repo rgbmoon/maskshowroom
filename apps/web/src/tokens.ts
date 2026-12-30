@@ -36,4 +36,9 @@ export const TOKENS = {
   figureView: Symbol('figureView'),
   figureController: Symbol('figureController'),
   snapshotController: Symbol('snapshotController'),
+  waveView: Symbol('waveView'),
+  waveController: Symbol('waveController'),
+  wordView: Symbol('wordView'),
+  wordController: Symbol('wordController'),
+  typesetter: Symbol('typesetter'),
 } as const

@@ -8,9 +8,12 @@ import { RoomController } from '#src/controllers/room'
 import { MASK_STATUS } from '#src/stores/constants'
 import { MaskStore } from '#src/stores/mask'
 import { NEUTRAL_ROOM_COLOR } from '#src/utils/constants'
+import { FigureView } from '#src/views/figure'
 import { LightView } from '#src/views/light'
 import { MaskView } from '#src/views/mask'
 import { RoomView } from '#src/views/room'
+import { WaveView } from '#src/views/wave'
+import { WordView } from '#src/views/word'
 import { SHOWROOM_FIXTURE } from '@maskshowroom/contracts/fixtures/showrooms'
 
 configure({ enforceActions: 'always' })
@@ -35,8 +38,17 @@ const setup = () => {
   })
 
   const ticker = { invalidate: vi.fn() }
-  const maskController = new MaskController(store, loader, mask, { prepare: () => {}, wait: async () => {} }, ticker)
-  const controller = new RoomController(store, room, light, mask, ticker)
+  const wave = { settle: async () => {}, wear: (model: Object3D) => mask.setModel(model) }
+  const maskController = new MaskController(
+    store,
+    loader,
+    mask,
+    { prepare: () => {}, wait: async () => {} },
+    wave,
+    ticker
+  )
+  const [figure, word] = [new FigureView(), new WordView()]
+  const controller = new RoomController(store, room, light, mask, ticker, figure, word, new WaveView())
   maskController.mount()
   controller.mount({ bake })
   return { store, loads, light, mask, colorOf, baked, bake, ticker, controller }

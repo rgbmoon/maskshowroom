@@ -14,6 +14,7 @@ import { FigureView } from '#src/views/figure'
 import { LightView } from '#src/views/light'
 import { MaskView } from '#src/views/mask'
 import { RoomView } from '#src/views/room'
+import { WordView } from '#src/views/word'
 
 /** Глубина маски с запасом на нос и рога, метры. */
 const MASK_DEPTH = 0.2
@@ -22,7 +23,7 @@ type View = { turn?: number; tilt?: number; zoom?: number; insets?: Insets }
 
 /** Сцена с камерой, которая уже дошла до вида. */
 const createStage = (width: number, height: number, { turn, tilt = 0, zoom = 0, insets = NO_INSETS }: View = {}) => {
-  const controller = { mount: vi.fn(), restore: vi.fn(), destroy: vi.fn() }
+  const controller = { mount: vi.fn(), restore: vi.fn(), resize: vi.fn(), destroy: vi.fn() }
   const [mask, figure, room, store] = [new MaskView(), new FigureView(), new RoomView(), new ViewStore()]
   // Без движения вид встаёт на место сразу
   const window = { matchMedia: (query: string) => ({ matches: query.includes('reduced') }) as MediaQueryList }
@@ -37,10 +38,13 @@ const createStage = (width: number, height: number, { turn, tilt = 0, zoom = 0, 
     controller as unknown as Controllers[2],
     controller as unknown as Controllers[3],
     controller as unknown as Controllers[4],
+    controller as unknown as Controllers[5],
+    controller as unknown as Controllers[6],
     mask,
     figure,
     room,
-    light
+    light,
+    new WordView()
   )
   view.mount()
   stage.resize(width, height)
