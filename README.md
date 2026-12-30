@@ -175,7 +175,7 @@ docker compose run --rm backup && git pull && docker compose up -d --build --wai
 npm run lint
 npm test
 docker compose run --rm --build test-api    # API на настоящей базе
-docker compose run --rm --build e2e         # сценарии в браузере
+docker compose run --rm --build e2e         # сценарии в браузере, только локально: на GitHub их нет
 ```
 
 Правила проекта, раскладка, архитектура и все команды — в [AGENTS.md](AGENTS.md).

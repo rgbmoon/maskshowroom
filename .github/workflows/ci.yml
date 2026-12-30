@@ -40,14 +40,11 @@ jobs:
       - run: npm ci
       - run: npm run ${{ matrix.script }}
 
-  # Те же контейнеры, что и локально
-  containers:
+  # Тот же контейнер, что и локально. Сценарии в браузере здесь не идут: без видеокарты они задерживают каждую правку,
+  # их запускает агент у себя
+  test-api:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [test-api, e2e]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - run: docker compose run --rm --build ${{ matrix.service }}
+      - run: docker compose run --rm --build test-api
