@@ -293,6 +293,21 @@ describe('MaskStore', () => {
     expect(store.fit).toBeNull()
   })
 
+  it('gives the page the previous color until the wave is over', async () => {
+    const { store } = await createLoading()
+    store.reportReady(store.showroom!)
+    expect(store.shownTitle).toBe(SHOWROOM_FIXTURE.title)
+    expect(store.pageColor).toBe(SHOWROOM_FIXTURE.roomColor)
+
+    store.setWave({ x: 0, y: 0, radius: 0, from: '#aa5533', to: SHOWROOM_FIXTURE.roomColor })
+    expect(store.pageColor).toBe('#aa5533')
+    store.setWave(null)
+    expect(store.pageColor).toBe(SHOWROOM_FIXTURE.roomColor)
+
+    store.clear()
+    expect(store).toMatchObject({ shownTitle: null, pageColor: null })
+  })
+
   it('clears the stage and ignores the late reports', () => {
     const { store } = createStore()
     store.preview(PREVIEW)

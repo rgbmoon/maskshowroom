@@ -190,6 +190,33 @@ describe('TourStore', () => {
     expect(farther).toBeCloseTo(-TOUR_DEMO.back.share, 1)
   })
 
+  it('opens the next room only in the last step and while the visitor does nothing', () => {
+    const stage = createTour()
+    const { tour, view } = stage
+    const next = { title: 'Blue', roomColor: '#7090c0' }
+    tour.suggest(next)
+    tour.offer(true)
+    expect(tour.peek).toBeNull()
+
+    pass(stage, () => view.turnTo(9))
+    pass(stage, () => view.zoomTo(1))
+    pass(stage, () => view.zoomTo(-1))
+    expect(tour.step).toBe(TOUR_STEP.swap)
+    expect(tour.peek).toEqual(next)
+
+    tour.hold(FINGER)
+    expect(tour.peek).toBeNull()
+    tour.release(FINGER)
+    // Первое ожидание помнит касание, второе уже нет
+    tour.resume()
+    expect(tour.peek).toBeNull()
+    tour.resume()
+    expect(tour.peek).toEqual(next)
+
+    tour.suggest(null)
+    expect(tour.peek).toBeNull()
+  })
+
   it('stops the show where it is as soon as the visitor takes over', () => {
     const { tour, view } = createTour()
     tour.offer(true)

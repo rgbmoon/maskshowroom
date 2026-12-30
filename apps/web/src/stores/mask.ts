@@ -5,6 +5,7 @@ import { TOKENS } from '#src/tokens'
 
 import { MASK_STATUS, STAGE_STATUS } from './constants'
 import type { MaskContent, MaskFit, MaskShowroom, MaskSource, MaskStatus, StageStatus } from './types'
+import type { MaskWave } from './wave-types'
 
 /**
  * Выбранная маска. Стор получает её данные со ссылкой на модель, контроллер сцены грузит модель и отчитывается методами
@@ -23,6 +24,12 @@ export class MaskStore {
   @observable.ref shown: MaskContent | null = null
   /** Чья маска на экране. `null`, когда экран пуст или на нём модель без публичной записи. */
   @observable shownId: string | null = null
+  /** Название маски на экране. `null` там же, где и `shownId`. */
+  @observable shownTitle: string | null = null
+  /** Волна, которой прежняя маска сменяется новой. Ведёт её сцена, `null` — её нет. */
+  @observable.ref wave: MaskWave | null = null
+  /** До какой высоты сверху дотягивается подпись страницы, CSS-пиксели: название на стене встаёт под ней. */
+  @observable captionBottom = 0
   /** Выбор, который не загрузился. Помним его и после возврата к маске на экране, до следующей загрузки. */
   @observable failedId: string | null = null
   /** Посадка, которую меняют на лету; `null` — посадка из данных маски. */
@@ -31,6 +38,8 @@ export class MaskStore {
   private readonly source: MaskSource
   private readonly isTouchDevice: boolean
   private request: AbortController | null = null
+  /** Название маски, которая грузится. */
+  private title: string | null = null
   private linkRenewed = false
 
   constructor(
@@ -46,6 +55,12 @@ export class MaskStore {
   @computed
   get canShow(): boolean {
     return this.stage === STAGE_STATUS.loading || this.stage === STAGE_STATUS.ready
+  }
+
+  /** Цвет комнаты, по которому красится страница: до конца волны прежний. `null`, пока маски на экране нет. */
+  @computed
+  get pageColor(): string | null {
+    return this.wave?.from ?? this.shown?.roomColor ?? null
   }
 
   /**
@@ -82,6 +97,7 @@ export class MaskStore {
     this.request?.abort()
     this.selectedId = null
     this.shownId = null
+    this.shownTitle = null
     this.failedId = null
     this.fit = null
     this.progress = 0
@@ -104,6 +120,7 @@ export class MaskStore {
     this.showroom = null
     this.shown = null
     this.shownId = null
+    this.shownTitle = null
     this.failedId = null
     this.fit = null
     this.status = MASK_STATUS.idle
@@ -113,6 +130,16 @@ export class MaskStore {
   setStage(stage: StageStatus): void {
     this.stage = stage
     if (!this.canShow) this.clear()
+  }
+
+  @action
+  setCaptionBottom(bottom: number): void {
+    this.captionBottom = bottom
+  }
+
+  @action
+  setWave(wave: MaskWave | null): void {
+    this.wave = wave
   }
 
   @action
@@ -126,6 +153,7 @@ export class MaskStore {
 
     this.shown = showroom
     this.shownId = this.selectedId
+    this.shownTitle = this.selectedId === null ? null : this.title
     this.status = MASK_STATUS.ready
   }
 
@@ -163,6 +191,7 @@ export class MaskStore {
       const showroom = await this.source.get(id, request.signal)
       if (request.signal.aborted) return
       runInAction(() => {
+        this.title = showroom.title
         this.showroom = this.isTouchDevice ? toLight(showroom) : showroom
       })
     } catch {

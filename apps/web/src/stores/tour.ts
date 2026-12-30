@@ -8,6 +8,7 @@ import { DEMO_SHARE, demoZoom, TOUR_DEMO, TOUR_GOAL, TOUR_MEMORY, TOUR_PHASE, TO
 import type { TourPhase, TourStep } from './tour-constants'
 import type { ViewStore } from './view'
 import { PLAN_ZOOM, VIEW_PLAN } from './view-constants'
+import type { MaskLook } from './wave-types'
 
 const STEPS = Object.values(TOUR_STEP)
 
@@ -25,6 +26,8 @@ export class TourStore {
   @observable phase: TourPhase = TOUR_PHASE.off
   /** Фигуру сейчас ведёт показ. */
   @observable isShowing = false
+  /** Соседняя маска, которую тур предлагает надеть. `null` — предлагать нечего или некому. */
+  @observable.struct next: MaskLook | null = null
   /** Номер ожидания: каждое новое начинается сначала. */
   @observable wait = 0
   /** Действуют ли одиночные клавиши везде. Выключенные — только при фокусе на сцене. */
@@ -71,6 +74,12 @@ export class TourStore {
     return this.steps.find((step) => !this.done.has(step)) ?? null
   }
 
+  /** Маска, комнату которой сейчас приоткрывает показ: последний шаг показывает не фигура, а круг волны. */
+  @computed
+  get peek(): MaskLook | null {
+    return this.isShowing && this.phase === TOUR_PHASE.step && this.step === TOUR_STEP.swap ? this.next : null
+  }
+
   /** Начинает тур, если посетитель его ещё не видел. */
   offer(hasOtherMasks: boolean): void {
     if (!this.isSeen && this.phase === TOUR_PHASE.off) this.open(hasOtherMasks)
@@ -113,6 +122,11 @@ export class TourStore {
     }
     this.skip()
     this.phase = TOUR_PHASE.farewell
+  }
+
+  @action
+  suggest(next: MaskLook | null): void {
+    this.next = next
   }
 
   /** Ход показа: `time` — сколько он длится, мс. Круги идут подряд, пока посетитель не взялся сам. */
