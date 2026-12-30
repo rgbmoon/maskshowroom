@@ -1,13 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post, Put } from '@nestjs/common'
 
 import { ZodPipe } from '#src/zod.pipe'
 import { idParamsSchema } from '@maskshowroom/contracts/ids'
 import type { IdParams } from '@maskshowroom/contracts/ids'
-import { createShowroomRequestSchema, updateShowroomRequestSchema } from '@maskshowroom/contracts/showrooms'
+import {
+  createShowroomRequestSchema,
+  putShowroomRequestSchema,
+  updateShowroomRequestSchema,
+} from '@maskshowroom/contracts/showrooms'
 import type {
   AdminShowroom,
   AdminShowroomList,
   CreateShowroomRequest,
+  PutShowroomRequest,
   UpdateShowroomRequest,
 } from '@maskshowroom/contracts/showrooms'
 
@@ -35,6 +40,15 @@ export class AdminShowroomsController {
   @Get(':id')
   get(@Param(new ZodPipe(idParamsSchema)) { id }: IdParams): Promise<AdminShowroom> {
     return this.service.getForAdmin(id)
+  }
+
+  /** Запись другого сайта: создаётся или заменяется целиком. */
+  @Put(':id')
+  put(
+    @Param(new ZodPipe(idParamsSchema)) { id }: IdParams,
+    @Body(new ZodPipe(putShowroomRequestSchema)) request: PutShowroomRequest
+  ): Promise<AdminShowroom> {
+    return this.service.put(id, request)
   }
 
   @Patch(':id')

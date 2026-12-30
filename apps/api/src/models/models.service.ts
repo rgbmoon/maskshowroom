@@ -1,14 +1,25 @@
+import { createHash } from 'node:crypto'
+
 import { Inject, Injectable } from '@nestjs/common'
 
 import { DomainError } from '#src/domain-error'
 import type { ModelStorage, StoredFile } from '#src/storage/types'
 import { toImageUrl } from '#src/utils'
-import type { ModelLinkQuery, UploadedModel } from '@maskshowroom/contracts/models'
+import { MASK_FILE_KINDS } from '@maskshowroom/contracts/models'
+import type {
+  ImportedModel,
+  ImportModelRequest,
+  MaskFileKind,
+  MaskFileParams,
+  ModelLinkQuery,
+  UploadedModel,
+} from '@maskshowroom/contracts/models'
 
 import { IMAGE_FILES, IMAGE_FORMATS, MODEL_FILES } from './constants'
-import { encodeImage } from './encode-image'
+import { checkPreparedImage, encodeImage } from './encode-image'
 import { FileQueue } from './file-queue'
 import { ModelsRepository } from './models.repository'
+import { checkPreparedModel } from './processing/check-prepared-model'
 import { processModel } from './processing/process-model'
 import { SignedModelLinks } from './signed-model-links'
 import type { ImageKind } from './types'
@@ -42,14 +53,10 @@ export class ModelsService {
    * до чтения файла. Повторная загрузка возвращает прежнюю запись и дополняет её тем, чего в ней не было.
    */
   async upload(read: () => Promise<Uint8Array>): Promise<UploadedModel> {
-    if (this.isUploading) {
-      throw new DomainError('too_many_requests', 'Another model is being uploaded. Try again in a minute')
-    }
-
-    this.isUploading = true
-    try {
+    const model = await this.runAlone(async () => {
       const { glb, light, roomColor, report } = await processModel(await read())
-      const model = await this.queue.run(async () => {
+
+      return this.queue.run(async () => {
         // Запись — после обоих файлов: сбой посередине оставит лишний файл, его уберёт уборка, но не запись без файла
         const sha256 = await this.modelFiles.save(glb)
         const lightSha256 = light && (await this.modelFiles.save(light))
@@ -63,11 +70,59 @@ export class ModelsService {
           report,
         })
       })
+    })
 
-      return { id: model.id, roomColor: model.roomColor, report: model.report, ...this.links.createBoth(model) }
-    } finally {
-      this.isUploading = false
-    }
+    return { id: model.id, roomColor: model.roomColor, report: model.report, ...this.links.createBoth(model) }
+  }
+
+  /**
+   * Сохраняет байт в байт файл, который подготовил другой сайт. Записи о нём ещё нет: не появится за сутки — файл
+   * удалит уборка.
+   */
+  async importFile({ kind, sha256 }: MaskFileParams, read: () => Promise<Uint8Array>): Promise<void> {
+    await this.runAlone(async () => {
+      const file = await read()
+
+      if (createHash('sha256').update(file).digest('hex') !== sha256) {
+        throw new DomainError('validation_failed', 'The file arrived damaged. Send it again')
+      }
+
+      await (kind === 'model' || kind === 'light' ? checkPreparedModel(file) : checkPreparedImage(file, kind))
+      await this.queue.run(() => this.storageOf(kind).save(file))
+    })
+  }
+
+  /** Записывает модель другого сайта, если все её файлы уже здесь. Иначе говорит, каких не хватает. */
+  importModel({ files, roomColor, report }: ImportModelRequest): Promise<ImportedModel> {
+    // В очереди: между проверкой файлов и записью их не удалит уборка
+    return this.queue.run(async () => {
+      const sizes = new Map<MaskFileKind, number>()
+
+      for (const kind of MASK_FILE_KINDS) {
+        const sha256 = files[kind]
+        const size = sha256 && (await this.storageOf(kind).sizeOf(sha256))
+
+        if (size) sizes.set(kind, size)
+      }
+
+      const missing = MASK_FILE_KINDS.filter((kind) => files[kind] !== null && !sizes.has(kind))
+      const sizeBytes = sizes.get('model')
+
+      if (sizeBytes === undefined || missing.length > 0) return { status: 'files_missing', files: missing }
+
+      const id = await this.repository.import({
+        sha256: files.model,
+        sizeBytes,
+        lightSha256: files.light,
+        lightSizeBytes: sizes.get('light') ?? null,
+        previewSha256: files.preview,
+        cutoutSha256: files.cutout,
+        roomColor,
+        report,
+      })
+
+      return { status: 'saved', id }
+    })
   }
 
   /** Заменяет картинку модели и возвращает её адрес. */
@@ -107,5 +162,23 @@ export class ModelsService {
     if (!kind || !file) throw new DomainError('not_found', 'Image not found')
 
     return { ...file, contentType: IMAGE_FORMATS[kind].contentType }
+  }
+
+  /** Занимает единственное место для больших файлов: вместе с обработкой второй файл не поместился бы в память. */
+  private async runAlone<T>(work: () => Promise<T>): Promise<T> {
+    if (this.isUploading) {
+      throw new DomainError('too_many_requests', 'Another model is being uploaded. Try again in a minute')
+    }
+
+    this.isUploading = true
+    try {
+      return await work()
+    } finally {
+      this.isUploading = false
+    }
+  }
+
+  private storageOf(kind: MaskFileKind): ModelStorage {
+    return kind === 'model' || kind === 'light' ? this.modelFiles : this.imageFiles
   }
 }

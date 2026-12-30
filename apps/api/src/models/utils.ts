@@ -1,8 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 
+import type { Metadata } from 'sharp'
+
 import { DomainError } from '#src/domain-error'
 import type { StoredFile } from '#src/storage/types'
+
+/** Есть ли в картинке место, где бывает имя автора: EXIF, XMP, IPTC или комментарий. */
+export const hasImageTraces = ({ exif, xmp, iptc, comments }: Metadata): boolean =>
+  [exif, xmp, iptc, comments].some((part) => part !== undefined && part.length > 0)
 
 const tooLarge = (): DomainError => new DomainError('payload_too_large', 'The file is too large')
 

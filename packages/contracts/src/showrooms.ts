@@ -58,6 +58,14 @@ export const createShowroomRequestSchema = z.strictObject({
 
 export type CreateShowroomRequest = z.infer<typeof createShowroomRequestSchema>
 
+/** Тело `PUT /api/admin/showrooms/:id`: запись другого сайта целиком. Время создания задаёт её место в списке. */
+export const putShowroomRequestSchema = createShowroomRequestSchema.extend({
+  fit: maskFitSchema,
+  createdAt: z.iso.datetime(),
+})
+
+export type PutShowroomRequest = z.infer<typeof putShowroomRequestSchema>
+
 export const updateShowroomRequestSchema = createShowroomRequestSchema
   .partial()
   .refine((changes) => Object.values(changes).some((value) => value !== undefined), 'Nothing to update')

@@ -13,3 +13,15 @@ export const configureApp = (app: NestExpressApplication): void => {
 
 /** Публичный адрес миниатюры или вырезки. */
 export const toImageUrl = (sha256: string): string => `/api/previews/${sha256}`
+
+/**
+ * Ошибка команды одной строкой. Ошибка Drizzle печатает параметры запроса, а среди них бывает хэш пароля, поэтому
+ * показываем только её причину.
+ */
+export const describeError = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unknown error'
+  if (error.name === 'AbortError') return 'interrupted'
+
+  // Когда не ответил ни один адрес сайта, у причины бывает пустой текст
+  return (error.cause instanceof Error && error.cause.message) || error.message
+}

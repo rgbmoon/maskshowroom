@@ -46,6 +46,9 @@ export interface ModelImages {
   cutoutSha256: string | null
 }
 
+/** Модель другого сайта: приходит сразу с картинками. */
+export interface ImportedModelRow extends NewModel, ModelImages {}
+
 /** Хэши файлов, которые принадлежат моделям. */
 export interface ModelFiles {
   models: string[]

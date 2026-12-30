@@ -90,6 +90,36 @@ export const uploadedModelSchema = z.object({ id: idSchema, roomColor: roomColor
 
 export type UploadedModel = z.infer<typeof uploadedModelSchema>
 
+/** Файлы одной маски: полная версия, лёгкая, миниатюра и вырезка. */
+export const MASK_FILE_KINDS = ['model', 'light', 'preview', 'cutout'] as const
+export type MaskFileKind = (typeof MASK_FILE_KINDS)[number]
+
+/** Параметры пути `PUT /api/admin/models/files/:kind/:sha256`: файл, уже подготовленный другим сайтом. */
+export const maskFileParamsSchema = z.strictObject({ kind: z.enum(MASK_FILE_KINDS), sha256: sha256Schema })
+export type MaskFileParams = z.infer<typeof maskFileParamsSchema>
+
+/** Тело `PUT /api/admin/models/import`: модель другого сайта. Её файлы названы хэшами, `null` — такого файла нет. */
+export const importModelRequestSchema = z.strictObject({
+  files: z.strictObject({
+    model: sha256Schema,
+    light: sha256Schema.nullable(),
+    preview: sha256Schema.nullable(),
+    cutout: sha256Schema.nullable(),
+  }),
+  roomColor: roomColorSchema,
+  report: modelReportSchema.nullable(),
+})
+
+export type ImportModelRequest = z.infer<typeof importModelRequestSchema>
+
+/** Ответ `PUT /api/admin/models/import`. Не хватает файлов — модель не записана: их надо прислать и повторить. */
+export const importedModelSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('saved'), id: idSchema }),
+  z.object({ status: z.literal('files_missing'), files: z.array(z.enum(MASK_FILE_KINDS)).min(1) }),
+])
+
+export type ImportedModel = z.infer<typeof importedModelSchema>
+
 /** Ответ `PUT /api/admin/models/:id/preview`. */
 export const uploadedPreviewSchema = z.object({
   previewUrl: z.string().min(1),

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { sha256Schema } from '@maskshowroom/contracts/ids'
@@ -34,12 +34,12 @@ export class DiskStorage implements ModelStorage {
     return sha256
   }
 
-  async has(sha256: string): Promise<boolean> {
+  async sizeOf(sha256: string): Promise<number | null> {
     try {
-      await access(this.pathOf(sha256))
-      return true
+      const { size } = await stat(this.pathOf(sha256))
+      return size
     } catch (error) {
-      if (isMissing(error)) return false
+      if (isMissing(error)) return null
       throw error
     }
   }

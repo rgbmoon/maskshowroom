@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 
-import { encodeImage } from '#src/models/encode-image'
+import { checkPreparedImage, encodeImage } from '#src/models/encode-image'
 
 import { createMarkedJpeg, createPng } from '../../fixtures/images'
 
@@ -67,5 +67,22 @@ describe('encodeImage', () => {
     ['слишком высокий PNG', 'cutout', () => createPng({ width: 8, height: 257, pixel: () => TRANSPARENT })],
   ])('не принимает: %s', async (_name, kind, create) => {
     await expect(encodeImage(await create(), kind)).rejects.toMatchObject({ code: 'preview_invalid' })
+  })
+})
+
+describe('checkPreparedImage', () => {
+  it('принимает то, что закодировал сайт, и не принимает картинку с метаданными', async () => {
+    const marked = await createMarkedJpeg(MARKER, { pixel: () => OPAQUE })
+    const cutout = await createPng({ pixel: () => TRANSPARENT })
+
+    await expect(checkPreparedImage(await encodeImage(marked, 'preview'), 'preview')).resolves.toBeUndefined()
+    await expect(checkPreparedImage(await encodeImage(cutout, 'cutout'), 'cutout')).resolves.toBeUndefined()
+    await expect(checkPreparedImage(marked, 'preview')).rejects.toMatchObject({ code: 'preview_invalid' })
+  })
+
+  it('не принимает оборванную картинку', async () => {
+    const image = (await encodeImage(await createNoisyJpeg(), 'preview')).subarray(0, -1000)
+
+    await expect(checkPreparedImage(image, 'preview')).rejects.toMatchObject({ code: 'preview_invalid' })
   })
 })

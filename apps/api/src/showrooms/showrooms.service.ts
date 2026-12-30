@@ -9,6 +9,7 @@ import type {
   AdminShowroomList,
   AdminShowroomSummary,
   CreateShowroomRequest,
+  PutShowroomRequest,
   Showroom,
   ShowroomList,
   ShowroomSummary,
@@ -55,6 +56,12 @@ export class ShowroomsService {
 
   async create(request: CreateShowroomRequest): Promise<AdminShowroom> {
     return this.getForAdmin(await this.repository.create(request))
+  }
+
+  async put(id: string, request: PutShowroomRequest): Promise<AdminShowroom> {
+    await this.repository.put(id, request)
+
+    return this.getForAdmin(id)
   }
 
   async update(id: string, changes: UpdateShowroomRequest): Promise<AdminShowroom> {

@@ -9,12 +9,15 @@ const databaseSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 })
 
-const appSchema = databaseSchema.extend({
+const sourceSchema = databaseSchema.extend({
+  // Относительный путь зависел бы от каталога запуска
+  STORAGE_DIR: z.string().startsWith('/'),
+})
+
+const appSchema = sourceSchema.extend({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   SESSION_SECRET: z.string().min(32),
   COOKIE_SECURE: z.stringbool({ truthy: ['true'], falsy: ['false'] }).default(true),
-  // Относительный путь зависел бы от каталога запуска
-  STORAGE_DIR: z.string().startsWith('/'),
 })
 
 /** Проверяет окружение. Ошибка называет переменные, но не значения: в них бывают пароли. */
@@ -45,3 +48,10 @@ export const loadConfig = (): AppConfig => parseConfig(process.env)
 
 /** Адрес базы для команд, которым остальное окружение не нужно: миграции, создание администратора. */
 export const loadDatabaseUrl = (): string => parseEnv(databaseSchema, process.env).DATABASE_URL
+
+/** База и каталог файлов: команде, которая только читает маски, секреты сайта не нужны. */
+export const loadMaskSource = (): Pick<AppConfig, 'databaseUrl' | 'storageDir'> => {
+  const { DATABASE_URL, STORAGE_DIR } = parseEnv(sourceSchema, process.env)
+
+  return { databaseUrl: DATABASE_URL, storageDir: STORAGE_DIR }
+}

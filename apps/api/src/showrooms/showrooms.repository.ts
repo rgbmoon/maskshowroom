@@ -6,7 +6,11 @@ import { DATABASE } from '#src/db/constants'
 import { models, showrooms } from '#src/db/schema'
 import type { Database } from '#src/db/types'
 import { DomainError } from '#src/domain-error'
-import type { CreateShowroomRequest, UpdateShowroomRequest } from '@maskshowroom/contracts/showrooms'
+import type {
+  CreateShowroomRequest,
+  PutShowroomRequest,
+  UpdateShowroomRequest,
+} from '@maskshowroom/contracts/showrooms'
 
 import { FOREIGN_KEY_VIOLATION } from './constants'
 import type { ShowroomRow } from './types'
@@ -40,27 +44,39 @@ export class ShowroomsRepository {
     return id
   }
 
+  /** Создаёт или заменяет запись с этим id. Та же самая запись не меняется, и время её правки — тоже. */
+  put(id: string, { createdAt, ...values }: PutShowroomRequest): Promise<void> {
+    return this.withKnownModel(
+      this.db.transaction(async (tx) => {
+        const previous = await this.lockModelId(tx, id)
+
+        await tx
+          .insert(showrooms)
+          .values({ id, ...values, createdAt: new Date(createdAt) })
+          .onConflictDoUpdate({
+            target: showrooms.id,
+            set: { ...values, createdAt: new Date(createdAt), updatedAt: sql`now()` },
+            setWhere: sql`(${showrooms.title}, ${showrooms.modelId}, ${showrooms.fit}, ${showrooms.createdAt})
+              is distinct from (excluded.title, excluded.model_id, excluded.fit, excluded.created_at)`,
+          })
+        if (previous !== undefined && previous !== values.modelId) await this.restartUnusedTerm(tx, previous)
+      })
+    )
+  }
+
   /** Возвращает `false`, если записи нет. */
   update(id: string, changes: UpdateShowroomRequest): Promise<boolean> {
     return this.withKnownModel(
       this.db.transaction(async (tx) => {
-        // Строка блокируется: одновременная правка не подменит прежнюю модель до записи новой
-        const rows = await tx
-          .select({ modelId: showrooms.modelId })
-          .from(showrooms)
-          .where(eq(showrooms.id, id))
-          .for('update')
-        const previous = rows.at(0)
+        const previous = await this.lockModelId(tx, id)
 
-        if (!previous) return false
+        if (previous === undefined) return false
 
         await tx
           .update(showrooms)
           .set({ ...changes, updatedAt: sql`now()` })
           .where(eq(showrooms.id, id))
-        if (changes.modelId !== undefined && changes.modelId !== previous.modelId) {
-          await this.restartUnusedTerm(tx, previous.modelId)
-        }
+        if (changes.modelId !== undefined && changes.modelId !== previous) await this.restartUnusedTerm(tx, previous)
 
         return true
       })
@@ -79,6 +95,17 @@ export class ShowroomsRepository {
 
       return true
     })
+  }
+
+  /** Модель шоурума. Строка блокируется: одновременная правка не подменит прежнюю модель до записи новой. */
+  private async lockModelId(tx: Pick<Database, 'select'>, id: string): Promise<string | undefined> {
+    const rows = await tx
+      .select({ modelId: showrooms.modelId })
+      .from(showrooms)
+      .where(eq(showrooms.id, id))
+      .for('update')
+
+    return rows.at(0)?.modelId
   }
 
   /** Заново отсчитывает срок модели, потерявшей шоурум: ошибку успевают исправить до уборки. */

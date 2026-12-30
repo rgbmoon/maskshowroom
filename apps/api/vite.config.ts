@@ -21,7 +21,12 @@ export default defineConfig({
     target: 'node26',
     sourcemap: true,
     rolldownOptions: {
-      input: { main: 'src/main.ts', migrate: 'src/db/migrate.ts', 'create-admin': 'src/auth/create-admin.ts' },
+      input: {
+        main: 'src/main.ts',
+        migrate: 'src/db/migrate.ts',
+        'create-admin': 'src/auth/create-admin.ts',
+        'send-masks': 'src/showrooms/send-masks.ts',
+      },
       // Общие чанки лежат в корне dist/, рядом с migrations/: путь к миграциям считается от файла чанка
       output: { entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
     },

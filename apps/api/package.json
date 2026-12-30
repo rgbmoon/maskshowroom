@@ -16,7 +16,8 @@
     "test:db": "vitest run --config vitest.db.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/migrate.js",
-    "admin:create": "node dist/create-admin.js"
+    "admin:create": "node dist/create-admin.js",
+    "masks:send": "node dist/send-masks.js"
   },
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",

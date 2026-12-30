@@ -10,7 +10,8 @@ export interface StoredFile {
 export interface ModelStorage {
   /** Сохраняет байты и возвращает их sha256. Повторное сохранение того же содержимого безопасно. */
   save: (bytes: Uint8Array) => Promise<string>
-  has: (sha256: string) => Promise<boolean>
+  /** Размер файла в байтах. Файла нет — `null`. */
+  sizeOf: (sha256: string) => Promise<number | null>
   /** Открывает файл на чтение. Файла нет — `null`. */
   open: (sha256: string) => Promise<StoredFile | null>
   /** Удаляет файл. Отсутствие файла — не ошибка. */

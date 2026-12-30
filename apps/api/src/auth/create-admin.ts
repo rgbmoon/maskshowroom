@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common'
 import { loadDatabaseUrl } from '#src/config/utils'
 import { createDatabase, createPool } from '#src/db/utils'
 import { DomainError } from '#src/domain-error'
+import { describeError } from '#src/utils'
 
 import { AdminCreator } from './admin-creator'
 import { AdminUsersRepository } from './admin-users.repository'
@@ -39,17 +40,9 @@ const run = async (): Promise<void> => {
   }
 }
 
-/** Ошибка Drizzle печатает параметры запроса, а среди них хэш пароля: показываем только её причину. */
-const describe = (error: unknown): string => {
-  if (!(error instanceof Error)) return 'unknown error'
-  if (error.name === 'AbortError') return 'interrupted'
-
-  return error.cause instanceof Error ? error.cause.message : error.message
-}
-
 try {
   await run()
 } catch (error) {
-  logger.error(describe(error))
+  logger.error(describeError(error))
   process.exitCode = 1
 }

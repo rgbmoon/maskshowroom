@@ -33,18 +33,18 @@ describe('DiskStorage', () => {
 
   it('сохраняет, находит, отдаёт и удаляет файл', async () => {
     expect(await storage.save(CONTENT)).toBe(SHA256)
-    expect(await storage.has(SHA256)).toBe(true)
+    expect(await storage.sizeOf(SHA256)).toBe(CONTENT.byteLength)
 
     const file = await storage.open(SHA256)
     expect(file?.sizeBytes).toBe(CONTENT.byteLength)
     expect(Buffer.compare(await buffer(file!.stream), CONTENT)).toBe(0)
 
     await storage.remove(SHA256)
-    expect(await storage.has(SHA256)).toBe(false)
+    expect(await storage.sizeOf(SHA256)).toBeNull()
   })
 
   it('спокойно относится к отсутствию файла и каталога', async () => {
-    expect(await storage.has(SHA256)).toBe(false)
+    expect(await storage.sizeOf(SHA256)).toBeNull()
     expect(await storage.open(SHA256)).toBeNull()
     await expect(storage.remove(SHA256)).resolves.toBeUndefined()
   })
@@ -63,7 +63,7 @@ describe('DiskStorage', () => {
       await writeFile(join(root, 'secret'), 'secret')
       await writeFile(join(root, SHA256), 'secret')
 
-      await expect(storage.has(name)).rejects.toThrow()
+      await expect(storage.sizeOf(name)).rejects.toThrow()
       await expect(storage.open(name)).rejects.toThrow()
       await expect(storage.remove(name)).rejects.toThrow()
       expect(await readdir(root)).toEqual([SHA256, 'files', 'secret'].sort())
@@ -74,7 +74,7 @@ describe('DiskStorage', () => {
     await mkdir(directory)
     await writeFile(join(directory, `${SHA256}.interrupted.tmp`), CONTENT.subarray(0, 1000))
 
-    expect(await storage.has(SHA256)).toBe(false)
+    expect(await storage.sizeOf(SHA256)).toBeNull()
     expect(await storage.open(SHA256)).toBeNull()
 
     await storage.save(CONTENT)

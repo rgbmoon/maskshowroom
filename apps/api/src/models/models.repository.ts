@@ -5,7 +5,7 @@ import { DATABASE } from '#src/db/constants'
 import { models, showrooms } from '#src/db/schema'
 import type { Database } from '#src/db/types'
 
-import type { ImageKind, ModelFiles, ModelImages, NewModel, SavedModel } from './types'
+import type { ImageKind, ImportedModelRow, ModelFiles, ModelImages, NewModel, SavedModel } from './types'
 
 const IMAGES = { previewSha256: models.previewSha256, cutoutSha256: models.cutoutSha256 }
 const FILES = { ...IMAGES, sha256: models.sha256, lightSha256: models.lightSha256 }
@@ -43,6 +43,17 @@ export class ModelsRepository {
       })
 
     return row
+  }
+
+  /** Записывает модель другого сайта. Для известного файла заменяет всё, кроме id, и возвращает прежний id. */
+  async import(model: ImportedModelRow): Promise<string> {
+    const [{ id }] = await this.db
+      .insert(models)
+      .values(model)
+      .onConflictDoUpdate({ target: models.sha256, set: { ...model, createdAt: sql`now()` } })
+      .returning({ id: models.id })
+
+    return id
   }
 
   /** Принадлежит ли файл какой-нибудь модели: как полная версия или как лёгкая. */

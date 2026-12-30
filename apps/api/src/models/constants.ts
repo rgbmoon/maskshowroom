@@ -2,10 +2,12 @@ import {
   CUTOUT_CONTENT_TYPE,
   CUTOUT_MAX_BYTES,
   CUTOUT_MAX_SIDE,
+  MODEL_MAX_BYTES,
   PREVIEW_CONTENT_TYPE,
   PREVIEW_MAX_BYTES,
   PREVIEW_MAX_SIDE,
 } from '@maskshowroom/contracts/constants'
+import type { MaskFileKind } from '@maskshowroom/contracts/models'
 
 import type { ImageFormat, ImageKind } from './types'
 
@@ -46,6 +48,14 @@ export const IMAGE_FORMATS: Record<ImageKind, ImageFormat> = {
     maxSide: CUTOUT_MAX_SIDE,
     maxBytes: CUTOUT_MAX_BYTES,
   },
+}
+
+/** Предел готового файла с другого сайта. */
+export const FILE_MAX_BYTES: Record<MaskFileKind, number> = {
+  model: MODEL_MAX_BYTES,
+  light: MODEL_MAX_BYTES,
+  preview: PREVIEW_MAX_BYTES,
+  cutout: CUTOUT_MAX_BYTES,
 }
 
 /** Снимок уже сжат браузером: второе сжатие не должно быть заметно. */

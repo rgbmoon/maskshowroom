@@ -1,12 +1,21 @@
-import { Controller, Inject, Param, Post, Put, Req } from '@nestjs/common'
+import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post, Put, Req } from '@nestjs/common'
 import type { Request } from 'express'
 
 import { ZodPipe } from '#src/zod.pipe'
 import { CUTOUT_MAX_BYTES, MODEL_MAX_BYTES, PREVIEW_MAX_BYTES } from '@maskshowroom/contracts/constants'
 import { idParamsSchema } from '@maskshowroom/contracts/ids'
 import type { IdParams } from '@maskshowroom/contracts/ids'
-import type { UploadedCutout, UploadedModel, UploadedPreview } from '@maskshowroom/contracts/models'
+import { importModelRequestSchema, maskFileParamsSchema } from '@maskshowroom/contracts/models'
+import type {
+  ImportedModel,
+  ImportModelRequest,
+  MaskFileParams,
+  UploadedCutout,
+  UploadedModel,
+  UploadedPreview,
+} from '@maskshowroom/contracts/models'
 
+import { FILE_MAX_BYTES } from './constants'
 import { ModelsService } from './models.service'
 import { readBody } from './utils'
 
@@ -22,6 +31,18 @@ export class AdminModelsController {
   @Post()
   upload(@Req() request: Request): Promise<UploadedModel> {
     return this.service.upload(() => readBody(request, MODEL_MAX_BYTES))
+  }
+
+  /** Приём готовой маски с другого сайта: сначала запись, потом файлы, которых не хватило, и снова запись. */
+  @Put('import')
+  importModel(@Body(new ZodPipe(importModelRequestSchema)) request: ImportModelRequest): Promise<ImportedModel> {
+    return this.service.importModel(request)
+  }
+
+  @Put('files/:kind/:sha256')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  importFile(@Param(new ZodPipe(maskFileParamsSchema)) params: MaskFileParams, @Req() request: Request): Promise<void> {
+    return this.service.importFile(params, () => readBody(request, FILE_MAX_BYTES[params.kind]))
   }
 
   @Put(':id/preview')
