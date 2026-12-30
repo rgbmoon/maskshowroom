@@ -1,5 +1,5 @@
 import { observer } from 'mobx-react-lite'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -29,6 +29,7 @@ import type { TourStore } from '#src/stores/tour'
 import { TOUR_PHASE, TOUR_STEP } from '#src/stores/tour-constants'
 import type { ViewStore } from '#src/stores/view'
 
+import { FADE, MaskWaveTint, TINTED } from './mask-wave.tsx'
 import styles from './mask.module.css'
 
 type MaskPageProps = {
@@ -66,13 +67,16 @@ export const MaskPage = observer(function MaskPage({
   const { status: maskStatus, shown, shownId, failedId } = mask
   const chosen = catalog.find(id)
   const isKnown = chosen !== undefined
-  // Название и цвета следуют за маской на сцене: пока грузится следующая, они прежние
+  // Название и цвета следуют за маской на сцене: пока грузится следующая, они прежние. Цвета ждут ещё и конца волны
   const visible = shownId === null ? chosen : catalog.find(shownId)
-  const roomColor = shown?.roomColor ?? chosen?.roomColor
+  const roomColor = mask.pageColor ?? chosen?.roomColor
   const isMissing = status === CATALOG_STATUS.ready && !isKnown
   const isShown = shown !== null
   const hasStrip = items.length > 1
   const hasStage = mask.stage === STAGE_STATUS.loading || mask.stage === STAGE_STATUS.ready
+  const hintId = hintOf(tour, items, id)
+  // Под открытой справкой подсказку никто не увидит
+  const hinted = hintId === null || isHelpOpen ? undefined : catalog.find(hintId)
 
   const { opening, finishOpening, setDeparture } = useContext(PassageContext)
   const isOpening = opening !== null && !isReduced
@@ -119,6 +123,22 @@ export const MaskPage = observer(function MaskPage({
   useEffect(() => {
     if (isClear) tour.offer(hasStrip)
   }, [isClear, hasStrip, tour])
+
+  useEffect(() => {
+    tour.suggest(hinted ? { title: hinted.title, roomColor: hinted.roomColor } : null)
+    return () => tour.suggest(null)
+  }, [hinted, tour])
+
+  // Название на стене встаёт под подписью. До первого кадра, а не после: иначе оно прыгало бы вслед за ней
+  useLayoutEffect(() => {
+    const title = heading.current
+    if (!title) return
+    const report = () => mask.setCaptionBottom(title.offsetTop + title.offsetHeight)
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(title)
+    return () => observer.disconnect()
+  }, [mask, visible?.title, isMissing])
 
   // Нажали на саму сцену: клавиши теперь её, даже если одиночные отключены
   useEffect(() => {
@@ -202,9 +222,10 @@ export const MaskPage = observer(function MaskPage({
         />
       )}
       {isLeaving && <Still mask={visible} motion="covering" onMotionEnd={onStillMotionEnd} />}
-      {hasStrip && <div className={styles.fade} />}
+      {hasStrip && <div {...FADE} className={styles.fade} />}
 
       <h1
+        {...TINTED}
         ref={heading}
         tabIndex={-1}
         className={styles.title}
@@ -280,11 +301,10 @@ export const MaskPage = observer(function MaskPage({
         sceneRef={scene}
       />
 
-      {hasStrip && (
-        <MaskStrip items={items} currentId={id} mask={mask} linkState={state} hintId={hintOf(tour, items, id)} />
-      )}
+      {hasStrip && <MaskStrip items={items} currentId={id} mask={mask} linkState={state} hintId={hintId} />}
 
       <Link
+        {...TINTED}
         to="/"
         className={styles.back}
         onClick={(event) => {
@@ -311,6 +331,7 @@ export const MaskPage = observer(function MaskPage({
           }}
         />
       )}
+      <MaskWaveTint mask={mask} page={page} />
     </div>
   )
 })
@@ -354,7 +375,7 @@ const Progress = observer(function Progress({ tour, isTouch, isReduced, ...rest 
     <>
       <Spoken isStatus>{tourSpoken ?? spoken}</Spoken>
       {shownNote !== null && (
-        <p aria-hidden="true" className={styles.note}>
+        <p {...TINTED} aria-hidden="true" className={styles.note}>
           {shownNote}
         </p>
       )}
@@ -390,7 +411,7 @@ const describe = ({
 type FailureProps = { title: string; children: ReactNode; action: string; onAction: () => void }
 
 const Failure = ({ title, children, action, onAction }: FailureProps) => (
-  <div role="alert" className={styles.failure} data-long={isLongTitle(title) || undefined}>
+  <div {...TINTED} role="alert" className={styles.failure} data-long={isLongTitle(title) || undefined}>
     <p className={styles.failureTitle}>{title}</p>
     <p>{children}</p>
     <button type="button" onClick={onAction}>

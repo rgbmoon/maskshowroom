@@ -37,6 +37,24 @@
   font-size: 15px;
 }
 
+/*
+ * Волна: части страницы перекрашиваются, когда круг до них дошёл. Подложка названия меняется со светлой на тёмную вместе с
+ * буквами, и на полпути они бы слились: буквы переключаются разом в середине
+ */
+.page[data-wave] .title {
+  transition:
+    background-color 0.14s linear,
+    box-shadow 0.14s linear,
+    color 0s 0.07s;
+}
+
+.page[data-wave]::after,
+.page[data-wave] :is(.back, .note, .failure, .failure button, [data-panel] button) {
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
 /* Место для фокуса: сама сцена лежит под страницей, жесты достаются ей */
 .scene {
   position: absolute;
@@ -61,8 +79,10 @@
   bottom: 0;
   left: 0;
   height: calc(var(--low) + var(--row) * var(--reach));
+  /* Цвет во время волны меняет mask-wave.tsx: граница проходит и под именами */
+  background: var(--wall);
   /* Под именами — сам цвет стены: у границ разрешённой светлоты запаса контраста нет, и любая примесь его съедает */
-  background: linear-gradient(to top, var(--wall) calc(var(--low) + var(--row) * 0.34), transparent);
+  mask-image: linear-gradient(to top, #000 calc(var(--low) + var(--row) * 0.34), transparent);
 }
 
 /* «Назад» */
@@ -200,7 +220,7 @@
     bottom: 0;
     left: 0;
     height: var(--low);
-    background: var(--ink);
+    background: var(--low-ink, var(--ink));
     content: '';
     animation: up 0.45s 0.16s var(--ease-out) backwards;
   }
@@ -273,7 +293,7 @@
     right: auto;
     width: calc(56px + var(--safe-left));
     height: auto;
-    background: linear-gradient(to right, var(--wall) calc(10px + var(--safe-left)), transparent);
+    mask-image: linear-gradient(to right, #000 calc(10px + var(--safe-left)), transparent);
   }
 
   .title {

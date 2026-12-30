@@ -36,11 +36,14 @@ export const Tour = observer(function Tour({ tour, view, mask, isTouch, isReduce
     return <Timer key={phase} time={TOUR_PAUSE.farewell} onEnd={() => tour.close()} />
   }
 
-  const isDemo = !isReduced && phase === TOUR_PHASE.step && step !== TOUR_STEP.swap
+  const isDemo = !isReduced && phase === TOUR_PHASE.step
   return (
     <>
       <Watch tour={tour} view={view} mask={mask} />
-      {isDemo && !isHidden && isShowing && <Demo key={step} tour={tour} step={step} isTouch={isTouch} />}
+      {/* Соседнюю маску показывает не фигура, а круг на сцене: пальцы ему не нужны */}
+      {isDemo && !isHidden && isShowing && step !== TOUR_STEP.swap && (
+        <Demo key={step} tour={tour} step={step} isTouch={isTouch} />
+      )}
       {isDemo && !isShowing && <Timer key={tour.wait} time={TOUR_PAUSE.resume} onEnd={() => tour.resume()} />}
       {!isReduced && phase === TOUR_PHASE.praise && (
         <Timer key={step} time={TOUR_PAUSE.praise} onEnd={() => tour.advance()} />
@@ -89,7 +92,7 @@ const Plaque = observer(function Plaque({ tour, isTouch, isList, sceneRef }: Pla
 
   if (isList) {
     return (
-      <section ref={plaque} aria-label="Quick tour" className={styles.plaque}>
+      <section ref={plaque} data-tinted aria-label="Quick tour" className={styles.plaque}>
         <ol>
           {steps.map((item) => {
             const { title, hint } = stepText(item, isTouch)
@@ -112,6 +115,7 @@ const Plaque = observer(function Plaque({ tour, isTouch, isList, sceneRef }: Pla
   return (
     <section
       ref={plaque}
+      data-tinted
       aria-label="Quick tour"
       className={styles.plaque}
       data-praise={phase === TOUR_PHASE.praise || undefined}
